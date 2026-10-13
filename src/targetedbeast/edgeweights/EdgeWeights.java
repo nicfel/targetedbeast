@@ -25,6 +25,25 @@ public interface EdgeWeights {
 	void reset();
 
 	/**
+	 * Begin a temporary "scratch" computation (a pruned {@link #updateByOperatorWithoutNode} pass whose
+	 * result is read and then thrown away), saving the current active buffers so {@link #endScratch()}
+	 * can put them back.
+	 * <p>
+	 * This exists so a scratch pass does NOT go through {@link #prestore()}. prestore() writes the same
+	 * snapshot that BEAST's store()/restore() uses, so a scratch pass run after the operator's own
+	 * cache update would overwrite the pre-move snapshot with the post-move state -- and an ordinary
+	 * Metropolis rejection would then "restore" the cache to the post-move weights while the tree went
+	 * back to the pre-move topology.
+	 * <p>
+	 * The default delegates to prestore()/reset() so implementations that do not keep a separate buffer
+	 * behave exactly as before; implementations used with nested scratch passes should override.
+	 */
+	default void beginScratch() { prestore(); }
+
+	/** Undo a {@link #beginScratch()} pass, restoring the active buffers it saved. */
+	default void endScratch() { reset(); }
+
+	/**
 	 * Get the edge weights for a node for operations
 	 * 
 	 * @param nodeNr

@@ -11,7 +11,7 @@ import beast.base.evolution.tree.Node;
 import beast.base.evolution.tree.Tree;
 import beast.base.inference.CalculationNode;
 import targetedbeast.edgeweights.EdgeWeights;
-import targetedbeast.edgeweights.ParsimonyWeights2;
+import targetedbeast.edgeweights.ConsensusWeights;
 
 /**
  * Tree logger that runs the full Fitch parsimony algorithm over the actual sequence bases and annotates
@@ -83,8 +83,8 @@ public class FitchMutationTreeLogger extends CalculationNode implements Loggable
 
     @Override
     public void log(long sample, PrintStream out) {
-        if (edgeWeights instanceof ParsimonyWeights2) {
-            ((ParsimonyWeights2) edgeWeights).forceRecompute();   // make weights current for this tree
+        if (edgeWeights instanceof ConsensusWeights) {
+            ((ConsensusWeights) edgeWeights).forceRecompute();   // make weights current for this tree
         }
         Node root = ((Tree) tree.getCurrent()).getRoot();
         upPass(root);

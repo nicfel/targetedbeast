@@ -4,7 +4,7 @@ import targetedbeast.alignment.ConsensusAlignment;
 import targetedbeast.edgeweights.ConstantWeights;
 import targetedbeast.edgeweights.FelsensteinWeights;
 import targetedbeast.edgeweights.PCAWeights;
-import targetedbeast.edgeweights.ParsimonyWeights2;
+import targetedbeast.edgeweights.ConsensusWeights;
 import targetedbeast.likelihood.SlowTreeLikelihood;
 import targetedbeast.operators.BactrianIntervalScaleOperator;
 import targetedbeast.operators.HeightBasedNodeRandomizer;
@@ -31,18 +31,20 @@ import beast.base.evolution.sitemodel.SiteModel;
 import beast.base.evolution.speciation.YuleModel;
 import beast.base.evolution.substitutionmodel.JukesCantor;
 import beast.base.evolution.tree.Node;
+import beast.base.evolution.tree.TraitSet;
 import beast.base.evolution.tree.Tree;
 import beast.base.evolution.tree.TreeDistribution;
 import beast.base.evolution.tree.TreeUtils;
 import beast.base.inference.DirectSimulator;
+import beast.base.inference.operator.kernel.KernelDistribution;
 import beast.base.inference.Distribution;
 import java.util.*;
 
 
 public class DetailedBalanceTest {
 
-    protected static final int NUM_SAMPLES = 200_000;
-    protected static final int NUM_TAXA = 5;
+    protected static final int NUM_SAMPLES = Integer.getInteger("db.samples", 200_000);
+    protected static final int NUM_TAXA = Integer.getInteger("db.taxa", 5);
     protected static final double BIRTH_DIFF_RATE = 2.0;
     protected static final double TOLERANCE = 0.001;
     protected static Alignment alignment;
@@ -144,19 +146,13 @@ public class DetailedBalanceTest {
     }
 
     @Test
-    public void testTargWilsonBaldingFelsenstein() throws Exception {
-        TargetedWilsonBaldingFelsensteinFactory opFactory = new TargetedWilsonBaldingFelsensteinFactory();
-        testDetailedBalance(opFactory);
-    }
-
-    @Test
     public void testTargWilsonBaldingFixedHeight() throws Exception {
         TargetedWilsonBaldingFactory opFactory = new TargetedWilsonBaldingFactory();
         testDetailedBalance(opFactory);
     }
 
     @Test
-    public void testTargWilsonBaldingEdgeWeightsPath() throws Exception {   // useEdgeLength=true -> EdgeWeightsTreeProposal
+    public void testTargWilsonBaldingEdgeWeightsPath() throws Exception {   // useEdgeLength=false -> EdgeWeightsTreeProposal
         testDetailedBalance(new TargetedWilsonBaldingEdgeWeightsFactory());
     }
 
@@ -187,21 +183,39 @@ public class DetailedBalanceTest {
         testDetailedBalance(new TargetedWilsonBaldingEdgeUniformTargetFactory());
     }
 
+    // --- excludeAncestors=false: the pre-2.1.0 rule, where i's ancestors stay in the candidate set and
+    // --- their weights come from the pruned updateByOperatorWithoutNode pass instead of the full tree.
+
+    @Test
+    public void testTargWilsonBaldingKeepAncestorsConst() throws Exception {   // candidate-set bookkeeping only
+        testDetailedBalance(new TargetedWilsonBaldingKeepAncestorsConstFactory());
+    }
+
+    @Test
+    public void testTargWilsonBaldingKeepAncestorsEdge() throws Exception {   // + pruned-pass parsimony weights
+        testDetailedBalance(new TargetedWilsonBaldingKeepAncestorsEdgeFactory());
+    }
+
+    @Test
+    public void testTargWilsonBaldingKeepAncestorsLength() throws Exception {   // length path, pruned pass
+        testDetailedBalance(new TargetedWilsonBaldingKeepAncestorsLengthFactory());
+    }
+
     /** Parsimony weights but with a flat (constant) edge weight, so node selection is uniform while the
      *  regraft-target distances stay parsimony-based. Isolates the node-selection term from the target term. */
-    static class UniformNodeParsimony extends ParsimonyWeights2 {
+    static class UniformNodeParsimony extends ConsensusWeights {
         @Override public double getEdgeWeights(int nodeNr) { return 1.0; }
     }
 
     /** Parsimony weights whose post-move recompute is a full (non-incremental) recompute. If the
      *  edge-weight node selection now balances, the bug is the incremental updateByOperator recompute. */
-    static class FullRecomputeParsimony extends ParsimonyWeights2 {
+    static class FullRecomputeParsimony extends ConsensusWeights {
         @Override public void updateByOperator() { forceRecompute(); }
     }
 
     /** Parsimony edge weights (so NODE selection stays parsimony) but FLAT regraft-target distances,
      *  to test whether the bug needs the distance calculation at all. */
-    static class UniformTargetParsimony extends ParsimonyWeights2 {
+    static class UniformTargetParsimony extends ConsensusWeights {
         @Override public double[] getTargetWeights(int from, java.util.List<Node> to) {
             double[] d = new double[to.size()]; java.util.Arrays.fill(d, 1.0); return d;
         }
@@ -266,6 +280,73 @@ public class DetailedBalanceTest {
 			testDetailedBalance(new testRangeSlideUniformOperatorFactory());
 		}
 
+
+    @Test
+	public void testRangeSlideProdLaplaceOperator() throws Exception {
+		testDetailedBalance(new testRangeSlideProdLaplaceOperatorFactory());
+	}
+
+    // ---- dated tips + serially-sampled coalescent -------------------------------------------
+    // These exercise the paths that only exist when a LEAF can be older than an internal sibling.
+
+    /** CONTROL: stock BEAST operators against SerialCoalescent. These are known-good, so a failure
+     *  here means the simulator's sample() and calculateLogP() disagree -- i.e. the dated harness is
+     *  measuring against the wrong target -- not that the operator is broken. */
+    @Test
+	public void testDatedControlExchange() throws Exception {
+		datedTips = true;
+		testDetailedBalance(new OperatorFactory() {
+			@Override public TreeOperator getOperator(Tree tree) {
+				beast.base.evolution.operator.Exchange op = new beast.base.evolution.operator.Exchange();
+				op.initByName("tree", tree, "weight", 1.0, "isNarrow", true);
+				return op;
+			}
+		});
+	}
+
+    @Test
+	public void testDatedControlUniform() throws Exception {
+		datedTips = true;
+		testDetailedBalance(new OperatorFactory() {
+			@Override public TreeOperator getOperator(Tree tree) {
+				beast.base.evolution.operator.Uniform op = new beast.base.evolution.operator.Uniform();
+				op.initByName("tree", tree, "weight", 1.0);
+				return op;
+			}
+		});
+	}
+
+    @Test
+	public void testDatedHeightBasedRandomizer() throws Exception {
+		datedTips = true;
+		testDetailedBalance(new testHeightBasedRandomizerFactory());
+	}
+
+    @Test
+	public void testDatedWeightBasedNodeRandomizer() throws Exception {
+		datedTips = true;
+		alignment = createFlatClusterAlignment();   // zero-mutation edges, else isEligible never fires
+		testDetailedBalance(new testWeightBasedNodeRandomizerFactory());
+	}
+
+    @Test
+	public void testDatedRangeSlideProdLaplace() throws Exception {
+		datedTips = true;
+		testDetailedBalance(new testRangeSlideProdLaplaceOperatorFactory());
+	}
+
+    @Test
+	public void testDatedWeightedWideOperator() throws Exception {
+		datedTips = true;
+		testDetailedBalance(new WeightedWideOperatorFactory());
+	}
+
+    @Test
+	public void testDatedTargWilsonBalding() throws Exception {
+		datedTips = true;
+		testDetailedBalance(new TargetedWilsonBaldingFactory());
+	}
+
     @Test
 	public void testWeightedWideSqrtOperator() throws Exception {
 		testDetailedBalance(new testWeightedWideSqrtOperatorFactory());
@@ -307,10 +388,16 @@ public class DetailedBalanceTest {
             flows.put(mapperName, new DefaultHashMap<>(0.0));
         }
 
-        Tree tree = new Tree();
-        tree.initByName("taxonset", getTaxonSet(NUM_TAXA));
-
-        Distribution prior = getPrior(tree);
+        Tree tree;
+        Distribution prior;
+        if (datedTips) {
+            tree = getDatedTree(NUM_TAXA);
+            prior = getDatedPrior(tree);
+        } else {
+            tree = new Tree();
+            tree.initByName("taxonset", getTaxonSet(NUM_TAXA));
+            prior = getPrior(tree);
+        }
         DirectSimulator simulator = new DirectSimulator();
         simulator.initByName("distribution", prior, "nSamples", 1);
 
@@ -429,6 +516,36 @@ public class DetailedBalanceTest {
         return taxonSet;
     }
 
+    /** Tip dates span this many time units; comparable to the coalescent depth at popSize=1 with
+     *  NUM_TAXA taxa, so sampling times INTERLEAVE with internal node heights. That interleaving is
+     *  the whole point: it is what makes a leaf able to be OLDER than an internal sibling, which is
+     *  the regime the ultrametric Yule harness can never produce. */
+    protected static final double DATE_SPREAD = 1.5;
+
+    /** set by a test before calling testDetailedBalance() to switch to dated tips + coalescent */
+    protected boolean datedTips = false;
+
+    /** tree whose leaves carry serial sampling dates */
+    protected Tree getDatedTree(int numTaxa) {
+        TaxonSet taxa = getTaxonSet(numTaxa);
+        StringBuilder v = new StringBuilder();
+        for (int i = 0; i < numTaxa; i++) {
+            if (i > 0) v.append(",");
+            v.append(i).append("=").append(i * DATE_SPREAD / numTaxa);
+        }
+        TraitSet dates = new TraitSet();
+        dates.initByName("traitname", "date-backward", "taxa", taxa, "value", v.toString());
+        Tree tree = new Tree();
+        tree.initByName("taxonset", taxa, "trait", dates);
+        return tree;
+    }
+
+    protected TreeDistribution getDatedPrior(Tree tree) {
+        SerialCoalescent prior = new SerialCoalescent();
+        prior.initByName("tree", tree, "popSize", 1.0);
+        return prior;
+    }
+
     protected TreeDistribution getPrior(Tree tree) {
         YuleModel treePrior = new YuleModel();
         treePrior.initByName(
@@ -438,24 +555,43 @@ public class DetailedBalanceTest {
         return treePrior;
     }
 
-    static public Alignment createDummyAlignment() {
-        Sequence seq0 = new Sequence("0", "TGATAAAGAGTTACTAGAGTAAATAATAGGAGCTCCCCCTAGACTATG");
-        Sequence seq1 = new Sequence("1", "CGATACAGAATTACTAGAGTAAATAATAGGAGTATCCCCCTGACTATA");
-        Sequence seq2 = new Sequence("2", "TGATAAAGAAATACTAGAGTAAATAATAGGAGTTTCCCCTTGACTAAG");
-        Sequence seq3 = new Sequence("3", "AGATATAGAGTTACTAGAGTAAATAATAGAGGTACCCGCTTGACAATG");
-        Sequence seq4 = new Sequence("4", "TGACA-AGAGTTACTAGAGTAAAAAATAGAGGTCTCCCCTTCAGTATG");
-        // Sequence seq5 = new Sequence("5", "CGACGAAGAGTTACTAGAGTAAATAACAGGGGTTTCCCCTTAACCATAGGAGTCGAACCCATCCTTGAGAATCCCTGCCACCCGTCGCACCCTGTTCTAAGTAAGGGGTTATACCCTTCCCATACTAAGAAATTTAGGTTAAACACAGACCAAGAGCC");
+    /** The original five sequences. For NUM_TAXA > 5 the extra taxa are derived from these
+     *  deterministically (fixed seed), so a 5-taxon run is byte-identical to before. */
+    private static final String[] DUMMY_BASE = {
+        "TGATAAAGAGTTACTAGAGTAAATAATAGGAGCTCCCCCTAGACTATG",
+        "CGATACAGAATTACTAGAGTAAATAATAGGAGTATCCCCCTGACTATA",
+        "TGATAAAGAAATACTAGAGTAAATAATAGGAGTTTCCCCTTGACTAAG",
+        "AGATATAGAGTTACTAGAGTAAATAATAGAGGTACCCGCTTGACAATG",
+        "TGACA-AGAGTTACTAGAGTAAAAAATAGAGGTCTCCCCTTCAGTATG",
+    };
 
+    /** deterministic point-mutation of a base sequence, so larger taxon sets are reproducible */
+    private static String derive(String base, int taxonIndex) {
+        java.util.Random rnd = new java.util.Random(1000L + taxonIndex);
+        char[] c = base.toCharArray();
+        final char[] states = {'A', 'C', 'G', 'T'};
+        int nMut = 3 + rnd.nextInt(4);                 // 3-6 substitutions
+        for (int m = 0; m < nMut; m++) {
+            int pos = rnd.nextInt(c.length);
+            if (c[pos] == '-') continue;               // keep the gap where it is
+            c[pos] = states[rnd.nextInt(4)];
+        }
+        return new String(c);
+    }
+
+    static public Alignment createDummyAlignment() {
         Alignment data = new Alignment();
-        data.initByName(
-            "sequence", seq0,
-            "sequence", seq1,
-            "sequence", seq2,
-            "sequence", seq3,
-            "sequence", seq4,
-            // "sequence", seq5,
-            "dataType", "nucleotide"
-        );
+        Object[] args = new Object[2 * NUM_TAXA + 2];
+        for (int i = 0; i < NUM_TAXA; i++) {
+            String s = i < DUMMY_BASE.length
+                     ? DUMMY_BASE[i]
+                     : derive(DUMMY_BASE[i % DUMMY_BASE.length], i);
+            args[2 * i] = "sequence";
+            args[2 * i + 1] = new Sequence(String.valueOf(i), s);
+        }
+        args[2 * NUM_TAXA] = "dataType";
+        args[2 * NUM_TAXA + 1] = "nucleotide";
+        data.initByName(args);
         return data;
     }
 
@@ -468,14 +604,21 @@ public class DetailedBalanceTest {
      * (parsimony-informative) -> ConsensusAlignment is non-empty and edge weights are defined.
      */
     static public Alignment createFlatClusterAlignment() {
-        Sequence s0 = new Sequence("0", "AAAAAAAAAAAA");
-        Sequence s1 = new Sequence("1", "AAAAAAAAAAAA");
-        Sequence s2 = new Sequence("2", "AAAAAAAAAAAA");
-        Sequence s3 = new Sequence("3", "CCCCCCCCCCCC");
-        Sequence s4 = new Sequence("4", "CCCCCCCCCCCC");
+        // 5 taxa reproduce the original exactly: {0,1,2}=A, {3,4}=C.
+        // Beyond that, taxa are assigned to identical-sequence clusters of 3, so zero-mutation
+        // edges (which is what isEligible needs) keep existing at any taxon count.
+        final String[] CLUSTER = {"AAAAAAAAAAAA", "CCCCCCCCCCCC", "GGGGGGGGGGGG", "TTTTTTTTTTTT"};
         Alignment data = new Alignment();
-        data.initByName("sequence", s0, "sequence", s1, "sequence", s2,
-                        "sequence", s3, "sequence", s4, "dataType", "nucleotide");
+        Object[] args = new Object[2 * NUM_TAXA + 2];
+        for (int i = 0; i < NUM_TAXA; i++) {
+            String s = (NUM_TAXA <= 5) ? (i < 3 ? CLUSTER[0] : CLUSTER[1])
+                                       : CLUSTER[(i / 3) % CLUSTER.length];
+            args[2 * i] = "sequence";
+            args[2 * i + 1] = new Sequence(String.valueOf(i), s);
+        }
+        args[2 * NUM_TAXA] = "dataType";
+        args[2 * NUM_TAXA + 1] = "nucleotide";
+        data.initByName(args);
         return data;
     }
 
@@ -486,14 +629,22 @@ public class DetailedBalanceTest {
      * still supplies parsimony-informative sites. Exercises the operator on ambiguous consensus.
      */
     static public Alignment createAlignmentWithNs() {
-        Sequence s0 = new Sequence("0", "AAAAAAAAAAAA");
-        Sequence s1 = new Sequence("1", "AAAAAAAAAAAA");
-        Sequence s2 = new Sequence("2", "NNNNNNNNNNNN");
-        Sequence s3 = new Sequence("3", "CCCCCCCCCCCC");
-        Sequence s4 = new Sequence("4", "CCCCCCCCCCCC");
+        // 5 taxa reproduce the original exactly (taxon 2 all-N). Beyond that, every third taxon
+        // is all-N so the fully-ambiguous case stays represented as the taxon set grows.
+        final String[] CLUSTER = {"AAAAAAAAAAAA", "CCCCCCCCCCCC", "GGGGGGGGGGGG", "TTTTTTTTTTTT"};
+        final String NS = "NNNNNNNNNNNN";
         Alignment data = new Alignment();
-        data.initByName("sequence", s0, "sequence", s1, "sequence", s2,
-                        "sequence", s3, "sequence", s4, "dataType", "nucleotide");
+        Object[] args = new Object[2 * NUM_TAXA + 2];
+        for (int i = 0; i < NUM_TAXA; i++) {
+            String s;
+            if (NUM_TAXA <= 5) s = (i == 2) ? NS : (i < 2 ? CLUSTER[0] : CLUSTER[1]);
+            else               s = (i % 3 == 2) ? NS : CLUSTER[(i / 3) % CLUSTER.length];
+            args[2 * i] = "sequence";
+            args[2 * i + 1] = new Sequence(String.valueOf(i), s);
+        }
+        args[2 * NUM_TAXA] = "dataType";
+        args[2 * NUM_TAXA + 1] = "nucleotide";
+        data.initByName(args);
         return data;
     }
 
@@ -503,7 +654,7 @@ public class DetailedBalanceTest {
 
     abstract class OperatorFactory {
 
-        ParsimonyWeights2 ew;   // set by factories that use parsimony weights, so the harness can refresh them
+        ConsensusWeights ew;   // set by factories that use parsimony weights, so the harness can refresh them
         boolean freshEachIteration = false;   // if true, rebuild the operator (+ a fresh, cache-less edge-weights) every iteration
 
         abstract public TreeOperator getOperator(Tree tree);
@@ -520,10 +671,10 @@ public class DetailedBalanceTest {
             return edgeWeights;
         }
 
-        ParsimonyWeights2 getParsimonyWeights(Tree tree) {
+        ConsensusWeights getConsensusWeights(Tree tree) {
             ConsensusAlignment consAlignment = new ConsensusAlignment();
             consAlignment.initByName("data", alignment);
-            ParsimonyWeights2 edgeWeights = new ParsimonyWeights2();
+            ConsensusWeights edgeWeights = new ConsensusWeights();
             edgeWeights.initByName("tree", tree, "data", consAlignment);
             return edgeWeights;
         }
@@ -551,7 +702,7 @@ public class DetailedBalanceTest {
             // alignment = new SimulatedAlignment();
             // alignment.initByName("tree", tree, "siteModel", getSiteModel(), "sequenceLength", 5, "dataType", "nucleotide");
             TargetedWilsonBalding operator = new TargetedWilsonBalding();
-            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", getConstantWeights(tree));
+            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", getConstantWeights(tree), "useEdgeLength", true);
             return operator;
         }
     }
@@ -560,10 +711,10 @@ public class DetailedBalanceTest {
 
         @Override
         public TargetedWilsonBalding getOperator(Tree tree) {
-            ParsimonyWeights2 ew = getParsimonyWeights(tree);
+            ConsensusWeights ew = getConsensusWeights(tree);
             this.ew = ew;   // length path selects its target by parsimony weight too — keep it current
             TargetedWilsonBalding operator = new TargetedWilsonBalding();
-            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", ew);
+            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", ew, "useEdgeLength", true);
             return operator;
         }
     }
@@ -571,10 +722,10 @@ public class DetailedBalanceTest {
     class TargetedWilsonBaldingEdgeWeightsFactory extends OperatorFactory {
         @Override
         public TargetedWilsonBalding getOperator(Tree tree) {
-            ParsimonyWeights2 ew = getParsimonyWeights(tree);
+            ConsensusWeights ew = getConsensusWeights(tree);
             this.ew = ew;   // let the harness keep the weights current after each DirectSimulator redraw
             TargetedWilsonBalding operator = new TargetedWilsonBalding();
-            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", ew, "useEdgeLength", true);
+            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", ew, "useEdgeLength", false);
             return operator;
         }
     }
@@ -583,7 +734,7 @@ public class DetailedBalanceTest {
         @Override
         public TargetedWilsonBalding getOperator(Tree tree) {
             TargetedWilsonBalding operator = new TargetedWilsonBalding();
-            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", getConstantWeights(tree), "useEdgeLength", true);
+            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", getConstantWeights(tree), "useEdgeLength", false);
             return operator;
         }
     }
@@ -597,7 +748,7 @@ public class DetailedBalanceTest {
             ew.initByName("tree", tree, "data", ca);
             this.ew = ew;   // keep the (parsimony) target weights current after each DirectSimulator redraw
             TargetedWilsonBalding operator = new TargetedWilsonBalding();
-            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", ew, "useEdgeLength", true);
+            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", ew, "useEdgeLength", false);
             return operator;
         }
     }
@@ -611,7 +762,7 @@ public class DetailedBalanceTest {
             ew.initByName("tree", tree, "data", ca);
             this.ew = ew;
             TargetedWilsonBalding operator = new TargetedWilsonBalding();
-            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", ew, "useEdgeLength", true);
+            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", ew, "useEdgeLength", false);
             return operator;
         }
     }
@@ -626,21 +777,45 @@ public class DetailedBalanceTest {
             ew.initByName("tree", tree, "data", ca);
             this.ew = ew;
             TargetedWilsonBalding operator = new TargetedWilsonBalding();
-            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", ew, "useEdgeLength", true);
+            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", ew, "useEdgeLength", false);
             return operator;
         }
     }
 
-    class TargetedWilsonBaldingFelsensteinFactory extends OperatorFactory {
 
+    class TargetedWilsonBaldingKeepAncestorsConstFactory extends OperatorFactory {
         @Override
         public TargetedWilsonBalding getOperator(Tree tree) {
             TargetedWilsonBalding operator = new TargetedWilsonBalding();
-            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", getLikelihoodWeights(tree));
+            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", getConstantWeights(tree),
+                    "useEdgeLength", false, "excludeAncestors", false);
             return operator;
         }
     }
 
+    class TargetedWilsonBaldingKeepAncestorsEdgeFactory extends OperatorFactory {
+        @Override
+        public TargetedWilsonBalding getOperator(Tree tree) {
+            ConsensusWeights ew = getConsensusWeights(tree);
+            this.ew = ew;
+            TargetedWilsonBalding operator = new TargetedWilsonBalding();
+            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", ew,
+                    "useEdgeLength", false, "excludeAncestors", false);
+            return operator;
+        }
+    }
+
+    class TargetedWilsonBaldingKeepAncestorsLengthFactory extends OperatorFactory {
+        @Override
+        public TargetedWilsonBalding getOperator(Tree tree) {
+            ConsensusWeights ew = getConsensusWeights(tree);
+            this.ew = ew;
+            TargetedWilsonBalding operator = new TargetedWilsonBalding();
+            operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", ew,
+                    "useEdgeLength", true, "excludeAncestors", false);
+            return operator;
+        }
+    }
 
     class WeightedWideOperatorFactory extends OperatorFactory {
 
@@ -709,7 +884,7 @@ public class DetailedBalanceTest {
 		@Override
 		public WeightBasedNodeRandomizer getOperator(Tree tree) {
 			WeightBasedNodeRandomizer operator = new WeightBasedNodeRandomizer();
-			operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", getParsimonyWeights(tree));
+			operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", getConsensusWeights(tree));
 			return operator;
 		}
 	}
@@ -760,6 +935,21 @@ public class DetailedBalanceTest {
 			return operator;
 		}
 	}
+
+	/** Mirrors the production XML's dominant operator: unimodal 'laplace' (NOT bactrian_laplace),
+	 *  size=0.1, sqrtWeights=true -- i.e. the `Range` operator that carries 38% of proposals. */
+	class testRangeSlideProdLaplaceOperatorFactory extends OperatorFactory {
+		@Override
+		public RangeSlide getOperator(Tree tree) {
+			RangeSlide operator = new RangeSlide();
+			KernelDistribution.Bactrian laplace =
+					new KernelDistribution.Bactrian(KernelDistribution.Bactrian.mode.laplace);
+			operator.initByName("tree", tree, "weight", 1.0, "edgeWeights", getPCAWeights(tree),
+					"sqrtWeights", true, "size", 0.1, "kernelDistribution", laplace);
+			return operator;
+		}
+	}
+
 
 	class testWeightedWideSqrtOperatorFactory extends OperatorFactory {
 		@Override

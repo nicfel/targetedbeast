@@ -30,7 +30,7 @@ import beast.base.inference.distribution.Prior;
 import beast.base.inference.parameter.RealParameter;
 
 import targetedbeast.alignment.ConsensusAlignment;
-import targetedbeast.edgeweights.ParsimonyWeights2;
+import targetedbeast.edgeweights.ConsensusWeights;
 import targetedbeast.operators.BactrianIntervalScaleOperator;
 import targetedbeast.operators.HeightBasedNodeRandomizer;
 import targetedbeast.operators.IntervalRateCoScaler;
@@ -84,7 +84,7 @@ public class RatePriorMCMCTest {
     static double[] cachedBaseline = null;
 
     static class Model {
-        Tree tree; RealParameter rates, stdev, mean; CompoundDistribution posterior; ParsimonyWeights2 ew;
+        Tree tree; RealParameter rates, stdev, mean; CompoundDistribution posterior; ConsensusWeights ew;
     }
 
     TaxonSet taxonSet() {
@@ -141,10 +141,10 @@ public class RatePriorMCMCTest {
         for (int i = 0; i < s.length; i++) s[i].append(column.charAt(i));
     }
 
-    ParsimonyWeights2 parsimonyWeights(Tree tree, Alignment aln) {
+    ConsensusWeights consensusWeights(Tree tree, Alignment aln) {
         ConsensusAlignment ca = new ConsensusAlignment();
         ca.initByName("data", aln);
-        ParsimonyWeights2 ew = new ParsimonyWeights2();
+        ConsensusWeights ew = new ConsensusWeights();
         ew.initByName("tree", tree, "data", ca);
         return ew;
     }
@@ -163,7 +163,7 @@ public class RatePriorMCMCTest {
         m.mean = new RealParameter();
         m.mean.initByName("value", "1.0", "lower", "0.0");
         m.mean.setID("ucldMean");
-        m.ew = parsimonyWeights(m.tree, richAlignment());
+        m.ew = consensusWeights(m.tree, richAlignment());
 
         // rate prior: LogNormal with real-space mean = ucldMean (a sampled hyper-parameter, so the
         // scale-all up/down move that co-scales the mean rate has something to move and be tested on).

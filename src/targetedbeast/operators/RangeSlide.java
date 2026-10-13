@@ -164,8 +164,34 @@ public class RangeSlide extends TreeOperator {
 
 //			return doWeightedStep(tree, val);
 		}else {
-			return doStep(tree, val);
+			cacheDirtied = false;
+			return unwindIfBailed(doStep(tree, val));
 		}
+	}
+
+	/**
+	 * True once this proposal has called {@code prestore()} + an update on the shared edge-weight
+	 * cache, so a bail-out still has to undo it.
+	 */
+	private boolean cacheDirtied = false;
+
+	/**
+	 * Undo the cache update when a proposal ends up rejected-by-construction.
+	 * <p>
+	 * {@code Math.log(weight / totalWeight)} is -infinity whenever the chosen node's weight is zero,
+	 * so this proposal can return -infinity without any explicit {@code return}. MCMC's
+	 * "operation failed" branch calls {@code state.restore()} but calls
+	 * {@code state.restoreCalculationNodes()} only when {@code !requiresStateInitialisation()},
+	 * which defaults to true -- so without this the tree would roll back while the shared
+	 * edge-weight cache kept the post-move state.
+	 */
+	private double unwindIfBailed(final double logHastingsRatio) {
+		// the negated form also catches NaN
+		if (cacheDirtied && !(logHastingsRatio > Double.NEGATIVE_INFINITY) && edgeWeights != null) {
+			edgeWeights.reset();
+			cacheDirtied = false;
+		}
+		return logHastingsRatio;
 	}
 
 	private double getDelta() {
@@ -313,6 +339,7 @@ public class RangeSlide extends TreeOperator {
 		if (edgeWeights != null) {
 			edgeWeights.prestore();
 			edgeWeights.updateByOperator();   // keep the shared weights current for other operators
+			cacheDirtied = true;
 		}
 
 		// choose a random node avoiding root
@@ -498,9 +525,13 @@ public class RangeSlide extends TreeOperator {
 		}
 
 		if (logHastingsRatio == Double.NEGATIVE_INFINITY) {
+			// Undo the pruned pass before bailing out: MCMC does not call
+			// restoreCalculationNodes() on the NEGATIVE_INFINITY branch, so without this the
+			// shared cache would keep the without-node state while the tree is rolled back.
+			edgeWeights.reset();
 			return logHastingsRatio;
 		}
-		
+
 		// calculate the distance of the previous edge without node i, prior to updating
 		// everything
 		k = 0;

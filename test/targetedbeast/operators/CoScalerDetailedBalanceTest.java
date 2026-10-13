@@ -27,7 +27,7 @@ import targetedbeast.util.Counter;
 import targetedbeast.util.DefaultHashMap;
 import targetedbeast.DetailedBalanceTest;
 import targetedbeast.alignment.ConsensusAlignment;
-import targetedbeast.edgeweights.ParsimonyWeights2;
+import targetedbeast.edgeweights.ConsensusWeights;
 
 /**
  * Detailed-balance tests for the co-scaling behaviour of {@link IntervalScaleOperator}.
@@ -46,8 +46,8 @@ import targetedbeast.edgeweights.ParsimonyWeights2;
  */
 public class CoScalerDetailedBalanceTest {
 
-    protected static final int NUM_SAMPLES = 200_000;
-    protected static final int NUM_TAXA = 5;
+    protected static final int NUM_SAMPLES = Integer.getInteger("db.samples", 200_000);
+    protected static final int NUM_TAXA = Integer.getInteger("db.taxa", 5);
     protected static final double BIRTH_DIFF_RATE = 2.0;
 
     /** Maps the current (mutated) state to a coarse-grained bucket label. */
@@ -188,7 +188,7 @@ public class CoScalerDetailedBalanceTest {
         // flat-cluster alignment so the randomizer has real candidates to fire on
         ConsensusAlignment ca = new ConsensusAlignment();
         ca.initByName("data", DetailedBalanceTest.createFlatClusterAlignment());
-        ParsimonyWeights2 ew = new ParsimonyWeights2();
+        ConsensusWeights ew = new ConsensusWeights();
         ew.initByName("tree", tree, "data", ca);
 
         WeightBasedNodeRandomizer operator = new WeightBasedNodeRandomizer();
@@ -286,12 +286,12 @@ public class CoScalerDetailedBalanceTest {
 
     @Test
     public void testTargetedWilsonBaldingRatesLengthPath() throws Exception {
-        wbRatesTest(false, false);   // useEdgeLength=false -> EdgeWeightsTreeProposal, raw weights
+        wbRatesTest(true, false);    // useEdgeLength=true  -> LengthWeightedTreeProposal, raw weights
     }
 
     @Test
     public void testTargetedWilsonBaldingRatesEdgePath() throws Exception {
-        wbRatesTest(true, false);    // useEdgeLength=true  -> LengthWeightedTreeProposal
+        wbRatesTest(false, false);   // useEdgeLength=false -> EdgeWeightsTreeProposal
     }
 
     @Test
@@ -324,7 +324,7 @@ public class CoScalerDetailedBalanceTest {
         // edge weights the operator targets on (parsimony weights over a small fixed alignment)
         ConsensusAlignment ca = new ConsensusAlignment();
         ca.initByName("data", DetailedBalanceTest.createDummyAlignment());
-        ParsimonyWeights2 ew = new ParsimonyWeights2();
+        ConsensusWeights ew = new ConsensusWeights();
         ew.initByName("tree", tree, "data", ca);
 
         TargetedWilsonBaldingRates operator = new TargetedWilsonBaldingRates();
@@ -379,7 +379,7 @@ public class CoScalerDetailedBalanceTest {
 
         ConsensusAlignment ca = new ConsensusAlignment();
         ca.initByName("data", DetailedBalanceTest.createDummyAlignment());
-        ParsimonyWeights2 ew = new ParsimonyWeights2();
+        ConsensusWeights ew = new ConsensusWeights();
         ew.initByName("tree", tree, "data", ca);
 
         RangeSlide operator = new RangeSlide();
@@ -405,7 +405,7 @@ public class CoScalerDetailedBalanceTest {
     }
 
     public void testDetailedBalance(Distribution prior, DirectSimulator simulator, TreeOperator operator,
-                                    Map<String, StateGroupMapper> stateGroupers, ParsimonyWeights2 ew) throws Exception {
+                                    Map<String, StateGroupMapper> stateGroupers, ConsensusWeights ew) throws Exception {
         // Create a map from mapper name to data structures
         Map<String, Counter<String>> groupCounters = new HashMap<>();
         Map<String, Counter<String>> proposalCounters = new HashMap<>();

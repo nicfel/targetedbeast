@@ -16,3 +16,14 @@ src/beast/mascot/operators/BitFlipBSSVSOperator.java
 /beastfx-source/
 /validate.log
 /validate.err.log
+
+# run output (examples/ holds ~1.5 GB of trees/logs/states; only the XMLs are tracked)
+examples/*.trees
+examples/*.tree
+examples/*.log
+examples/*.state
+examples/*.xml.state
+/Rplots.pdf
+/rateprior_distributions.pdf
+/state.backup.xml
+examples/.Rhistory

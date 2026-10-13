@@ -43,12 +43,38 @@ public class WeightedWideOperator extends TreeOperator {
     
     @Override
     public double proposal() {
-		if (edgeWeights != null) {
-			return weightedProposal();
-		}else {
-			return unweightedProposal();
-		}
+		cacheDirtied = false;
+		final double logHastingsRatio = (edgeWeights != null) ? weightedProposal() : unweightedProposal();
+		return unwindIfBailed(logHastingsRatio);
     }
+
+	/**
+	 * True once this proposal has called {@code prestore()} + an update on the shared edge-weight
+	 * cache, so a bail-out still has to undo it.
+	 */
+	private boolean cacheDirtied = false;
+
+	/**
+	 * Undo the cache update when a proposal ends up rejected-by-construction.
+	 * <p>
+	 * A proposal can reach -infinity two ways: an explicit {@code return}, or arithmetic --
+	 * {@code Math.log(w / total)} is -infinity whenever {@code w} is zero (a zero-length branch or a
+	 * zero-weight edge). Either way MCMC takes its "operation failed" branch, which calls
+	 * {@code state.restore()} but calls {@code state.restoreCalculationNodes()} only when
+	 * {@code !operator.requiresStateInitialisation()} -- and that defaults to true. So the tree is
+	 * rolled back while the shared edge-weight cache keeps the post-move state, and every later
+	 * operator reads stale weights. {@code reset()} puts the cache back to this proposal's
+	 * {@code prestore()} snapshot, which matches the tree MCMC is about to restore.
+	 */
+	private double unwindIfBailed(final double logHastingsRatio) {
+		// the negated form also catches NaN
+		if (cacheDirtied && !(logHastingsRatio > Double.NEGATIVE_INFINITY) && edgeWeights != null) {
+			edgeWeights.reset();
+			cacheDirtied = false;
+		}
+		return logHastingsRatio;
+	}
+
 
 
     /**
@@ -179,6 +205,7 @@ public class WeightedWideOperator extends TreeOperator {
                 
         edgeWeights.prestore();
         edgeWeights.updateByOperator();
+        cacheDirtied = true;
         // recalculate hasting ratio
         // calculate tree length
         totalMutations = 0;
@@ -295,7 +322,7 @@ public class WeightedWideOperator extends TreeOperator {
             }
         }
         jup.makeDirty(3-jup.isDirty());
-                
+
     	return logHastingsRatio;
     }
 

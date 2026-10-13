@@ -14,8 +14,8 @@ import beast.base.evolution.tree.TreeInterface;
 import beast.base.inference.Distribution;
 import beast.base.inference.State;
 
-@Description("Keeps track of the consensus sequences and the number of mutations between consensus sequences along edges"
-		+ "Consensus weights is a distribution to ensure that it is updated correctly")
+@Description("Keeps track of the consensus sequences and the number of mutations between consensus sequences along edges. "
+		+ "ConsensusWeights is a distribution to ensure that it is updated correctly")
 public class ConsensusWeights extends Distribution implements EdgeWeights, Loggable {
 	
     final public Input<Alignment> dataInput = new Input<>("data", "sequence data for the beast.tree", Validate.REQUIRED);
@@ -24,7 +24,9 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
     
     final public Input<Double> maxWeightInput = new Input<>("maxWeight", "maximum weight for an edge", 10.0);
     
-    final public Input<Double> minWeightInput = new Input<>("minWeight", "maximum weight for an edge", 0.01);
+    final public Input<Double> minWeightInput = new Input<>("minWeight", "minimum weight for an edge; floors the edge "
+    		+ "weights so a perfectly placed subtree still has a non-zero reverse proposal probability, and sets the "
+    		+ "offset added to every target weight", 0.1);
 
 	protected int hasDirt;
 
@@ -38,8 +40,15 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 
 	private int[] activeMutationsIndex;
 	private int[] storedActiveMutationsIndex;
+	
+	
+	// for every leaf node, generate a sequence number
+	// leaf nodes with the same sequence have the same number
+	private int [] sequenceID;
 
 	public double[][] edgeMutations;
+	
+	//public List<Mutation>[][] mutations;
 
 	private boolean operatorUpdated = false;
 
@@ -52,6 +61,11 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 	
 	double totalMuts[];
 
+	private double [] diff;
+	private int range;
+	final static byte UNKNOWN = 0xf;
+
+	
 	@Override
 	public void initAndValidate() {
 
@@ -70,7 +84,6 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 		stateCount = dataInput.get().getMaxStateCount();
 		patternCount = dataInput.get().getPatternCount();
 		maxStateCount = dataInput.get().getMaxStateCount();
-
 		
 		if (stateCount != 4) {
 			throw new IllegalArgumentException("Only 4 state sequences are supported at this point");
@@ -78,13 +91,19 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 		
 		edgeMutations = new double[2][treeInput.get().getNodeCount()];
 		// should probably be changes to a non double
-		consensus = new byte[2][treeInput.get().getNodeCount()][patternCount * stateCount];
+		consensus = new byte[2][treeInput.get().getNodeCount()][patternCount];
 
 		activeIndex = new int[treeInput.get().getNodeCount()];
 		storedActiveIndex = new int[treeInput.get().getNodeCount()];
 
 		activeMutationsIndex = new int[treeInput.get().getNodeCount()];
 		storedActiveMutationsIndex = new int[treeInput.get().getNodeCount()];
+		
+//		mutations = new ArrayList[2][treeInput.get().getNodeCount()];
+//		for (int i = 0; i < treeInput.get().getNodeCount(); i++) {
+//			mutations[0][i] = new ArrayList<>();
+//			mutations[1][i] = new ArrayList<>();
+//		}
 
 		changed = new boolean[treeInput.get().getNodeCount()];
 		changedChildren = new boolean[treeInput.get().getNodeCount()];
@@ -94,17 +113,106 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 		
 		totalMuts = new double[patternCount];
 
+		
+		initDiff();
 		initLeaveConsensus(treeInput.get().getRoot());		
 		updateWeights();
+		initSequenceID();
 	}
 
 	
-	public void updateWeights() {
+	private void initSequenceID() {
+		TreeInterface tree = treeInput.get();
+		Alignment data = dataInput.get();
+		
+		sequenceID = new int[tree.getNodeCount()];
+		Map<String,Integer> sequenceMap = new HashMap<>();
+		int k = 0;
+		for (int i = 0; i < tree.getLeafNodeCount(); i++) {
+			String taxon = tree.getNode(i).getID();
+			String seq = data.getSequenceAsString(taxon); 
+			if (!sequenceMap.containsKey(seq)) {
+				sequenceMap.put(seq, k++);
+			}
+			sequenceID[i] = sequenceMap.get(seq);
+		}
+		for (int i = tree.getLeafNodeCount(); i < tree.getNodeCount(); i++) {
+			sequenceID[i] = i;			
+		}
+	}
+
+
+	// diff is 0 if states are the same
+	// diff is 1 of there is no overlap between states
+	// diff is 0.5 if there is overlap in states, but states differ
+	// diff is 0 if one of the states is fully ambiguous 
+	private void initDiff() {
+		int n = (int) Math.pow(2,stateCount);
+		range = n;
+		diff = new double[n*n];
+		// only go to n-1, since state n-1 represents UNKNOWN states
+		for (int i = 0; i < n - 1; i++) {
+			for (int j = 0; j < i; j++) {
+				int intersection = i & j;
+				if (intersection == 0) {
+					// no overlap between i and j
+					diff[i*n+j] = 1;
+				} if (intersection == i) {
+					// diff from i to j may not need a mutation
+					diff[i*n+j] = 0.25;
+				} else {
+					// some overlap between i and j
+					diff[i*n+j] = 0.5;
+				}
+			}
+			for (int j = i+1; j < n - 1; j++) {
+				int intersection = i & j;
+				if (intersection == 0) {
+					// no overlap between i and j
+					diff[i*n+j] = 1;
+				} if (intersection == i) {
+					// diff from i to j may not need a mutation
+					diff[i*n+j] = 0.25;
+				} else {
+					// some overlap between i and j
+					diff[i*n+j] = 0.5;
+				}
+			}
+		}
+	}
+
+
+	private void updateWeights() {
 		Arrays.fill(changed, true);
 		Arrays.fill(changedChildren, true);
 		getNodeConsensusSequences(treeInput.get().getRoot());
 	}
 
+	/** Force a full (non-incremental) recompute of every consensus sequence and edge weight. Diagnostic
+	 *  hook: unlike {@link #updateByOperator()} it does not rely on dirty flags, so it is always correct.
+	 *  Sets {@code operatorUpdated}, i.e. it stands in for an operator's own update. */
+	public void forceRecompute() {
+		operatorUpdated = true;
+		updateWeights();
+	}
+
+	/**
+	 * Full recompute that leaves {@code operatorUpdated} exactly as it found it.
+	 * <p>
+	 * For instrumentation that resyncs the cache without pretending to be an operator's update.
+	 * {@link #forceRecompute()} would set {@code operatorUpdated}, which makes both {@link #store()}
+	 * and {@link #requiresRecalculation()} take their "the operator already did it" branch -- so a
+	 * later operator that relies on requiresRecalculation() to repair the cache (any topology move
+	 * made without an EdgeWeights reference) would silently have that repair skipped, and would look
+	 * like it was corrupting the cache when in fact the probe suppressed its repair.
+	 */
+	public void resyncWithoutClaimingUpdate() {
+		final boolean wasOperatorUpdated = operatorUpdated;
+		updateWeights();
+		operatorUpdated = wasOperatorUpdated;
+	}
+
+	@Override
 	public void updateByOperator() {
 		operatorUpdated = true;
 		Arrays.fill(changed, false);
@@ -113,6 +221,7 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 		getNodeConsensusSequences(treeInput.get().getRoot());
 	}
 
+	@Override
 	public void updateByOperatorWithoutNode(int ignore, List<Integer> nodes) {
 		Arrays.fill(changed, false);
 		Arrays.fill(changedChildren, false);
@@ -122,6 +231,7 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 		getConsensusWithoutNode(treeInput.get().getRoot(), ignore);
 	}
 
+	@Override
 	public void fakeUpdateByOperator() {
 		operatorUpdated = true;
 		// used for operators that change the tree, but without affecting the order of
@@ -138,7 +248,7 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 			boolean right = getFilthyNodes(node.getRight());
 			if (left || right || node.isDirty() > 1) {
 				changed[node.getNr()] = true;
-				if (node.isDirty() == 1000) { 
+				if (node.isDirty() == 3) { 
 					return false;
 				} else {
 				}
@@ -152,13 +262,11 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 		if (n.isLeaf()) {
 			int patterns;
 			for (int i = 0; i < dataInput.get().getPatternCount(); i++) {
-				patterns = dataInput.get().getPattern(n.getNr(), i);
+				patterns = dataInput.get().getPattern(n.getNr(), i);			
 				if (patterns >= maxStateCount) {
-					for (int j = 0; j < dataInput.get().getMaxStateCount(); j++) {
-						consensus[0][n.getNr()][i * stateCount + j] = 1;
-					}
-				}else {				
-					consensus[0][n.getNr()][i * stateCount + patterns] = 4;
+					consensus[0][n.getNr()][i] = UNKNOWN;
+				} else {				
+					consensus[0][n.getNr()][i] = (byte) (1<<patterns);
 				}			
 			}
 		} else {
@@ -167,57 +275,59 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 		}
 	}
 
-	public void getNodeConsensusSequences(Node n) {
+	private void getNodeConsensusSequences(Node n) {
 		if (n.isLeaf()) {
 			// the active index for leaves is always 0, could be changed to make the arrays
 			// shorter
 			return;
 		} else {
-			if (changed[n.getNr()]) {
+			final int nodeNr = n.getNr();
+			if (changed[nodeNr]) {
 				// compare the patterns of the two lineages
 				getNodeConsensusSequences(n.getLeft());
 				getNodeConsensusSequences(n.getRight());
+				
+				final int leftNr = n.getLeft().getNr();
+				final int rightNr = n.getRight().getNr();
 
 				// set this node index to the active index
-				activeIndex[n.getNr()] = 1 - activeIndex[n.getNr()];
-				activeMutationsIndex[n.getLeft().getNr()] = 1 - activeMutationsIndex[n.getLeft().getNr()];
-				activeMutationsIndex[n.getRight().getNr()] = 1 - activeMutationsIndex[n.getRight().getNr()];
+				activeIndex[nodeNr] = 1 - activeIndex[nodeNr];
+				activeMutationsIndex[leftNr] = 1 - activeMutationsIndex[leftNr];
+				activeMutationsIndex[rightNr] = 1 - activeMutationsIndex[rightNr];
 
-				int activeInd = activeIndex[n.getNr()];
-				int activeIndLeft = activeIndex[n.getLeft().getNr()];
-				int activeIndRight = activeIndex[n.getRight().getNr()];
-				double sumRight = minWeight;
-				double sumLeft = minWeight;
+				int activeInd = activeIndex[nodeNr];
+				int activeIndLeft = activeIndex[leftNr];
+				int activeIndRight = activeIndex[rightNr];
+				byte left, right, val;
+				
+//				mutations[activeIndLeft][leftNr].clear();// = new ArrayList<>();
+//				mutations[activeIndRight][rightNr].clear();// = new ArrayList<>();
+				
+				double sumLeft = 0;
+				double sumRight = 0;
+				
+				final byte[] leftconsensus = consensus[activeIndLeft][leftNr]; 
+				final byte[] rightconsensus = consensus[activeIndRight][rightNr]; 
+				final byte [] currentconsensus = consensus[activeInd][nodeNr];
+
 				for (int i = 0; i < consensus[0][0].length; i++) {
-					byte left = consensus[activeIndLeft][n.getLeft().getNr()][i];
-					byte right = consensus[activeIndRight][n.getRight().getNr()][i];
-					byte val = 0;
-					if (left==right) {
-						val = left;
-					}else {
-						if (left == 1) {
-							val = right;
-						}else if (right == 1) {
-							val = left;
-						}else {
-							val = (byte) ((left + right) / 2);
-							if (val >= 3) {
-								val = 4;
-							}
-							if (val <= 1) {
-								val = 0;
-							}						
-							sumRight += Math.abs(val - right);
-							sumLeft += Math.abs(val - left);
-							
-						}
-					}								
-					consensus[activeInd][n.getNr()][i] = val;
+					left = leftconsensus[i];
+					right = rightconsensus[i];
+										
+//					if (left!=right) {
+						val = (byte) (left | right);	
+//						System.out.println("Left: " + left + " Right: " + right + " Val: " + val);
+//						mutations[activeIndLeft][leftNr].add(new Mutation(left, val, i));
+//						mutations[activeIndRight][rightNr].add(new Mutation(right, val, i));
+						sumLeft += diff[left*range+val];
+						sumRight += diff[right*range+val];
+//					} else {
+//						val = left;
+//					}
+					currentconsensus[i] = val;
 				}
-				sumRight/=16;
-				sumLeft/=16;
-				edgeMutations[activeMutationsIndex[n.getLeft().getNr()]][n.getLeft().getNr()] = Math.min(maxWeight, sumLeft);
-				edgeMutations[activeMutationsIndex[n.getRight().getNr()]][n.getRight().getNr()] = Math.min(maxWeight, sumRight);				
+				edgeMutations[activeMutationsIndex[leftNr]][leftNr] = minWeight + Math.min(maxWeight, sumLeft);
+				edgeMutations[activeMutationsIndex[rightNr]][rightNr] = minWeight + Math.min(maxWeight, sumRight);
 			} else {
 				getNodeConsensusSequences(n.getLeft());
 				getNodeConsensusSequences(n.getRight());
@@ -225,54 +335,70 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 		}
 	}
 
-	public void getConsensusWithoutNode(Node n, int ignore) {
+//	private double getDiffX(byte child, byte parent) {
+//		if (parent == child) {
+//			return 0;
+//		} else if (child == 0xf) {
+//			return 0;
+//		} else if (child < 4 && parent <4) {
+//			return 1;
+//        } else {
+//        	return 0.5;
+//        }		
+//	}
+//
+//
+//	private byte getCombination(byte left, byte right) {
+//		return (byte) (left | right);
+//	}
+
+	private void getConsensusWithoutNode(Node n, int ignore) {
 		if (n.isLeaf()) {
 			return;
 		} else {
-			if (changed[n.getNr()]) {
+			// The consensus is a Fitch up-pass, so it MUST be evaluated bottom-up: recurse into the
+			// children before recomputing this node. Previously this method computed the node first
+			// and recursed afterwards, so every ancestor above the immediate parent of `ignore` was
+			// rebuilt from a child whose consensus still contained `ignore`. changed[] here is the
+			// whole ancestor chain of `ignore`, so the error compounded up the chain and grew with
+			// tree depth. Cf. getNodeConsensusSequences(), which always had the correct order.
+			getConsensusWithoutNode(n.getLeft(), ignore);
+			getConsensusWithoutNode(n.getRight(), ignore);
+			final int nodeNr = n.getNr();
+			if (changed[nodeNr]) {
 
 				// set this node index to the active index
-				activeIndex[n.getNr()] = 1 - activeIndex[n.getNr()];
+				activeIndex[nodeNr] = 1 - activeIndex[nodeNr];
 
-				int activeInd = activeIndex[n.getNr()];
-				int activeIndLeft = activeIndex[n.getLeft().getNr()];
-				int activeIndRight = activeIndex[n.getRight().getNr()];
+				final int leftNr = n.getLeft().getNr();
+				final int rightNr = n.getRight().getNr();
+
+				int activeInd = activeIndex[nodeNr];
+				int activeIndLeft = activeIndex[leftNr];
+				int activeIndRight = activeIndex[rightNr];
+				byte left, right, val;
+
 				
-				if (n.getLeft().getNr() != ignore && n.getRight().getNr() != ignore) {
+				final byte[] leftconsensus = consensus[activeIndLeft][leftNr]; 
+				final byte[] rightconsensus = consensus[activeIndRight][rightNr];
+				final byte [] currentconsensus = consensus[activeInd][nodeNr];
+				
+				if (leftNr != ignore && rightNr != ignore) {
 					for (int i = 0; i < consensus[0][0].length; i++) {
-						byte left = consensus[activeIndLeft][n.getLeft().getNr()][i];
-						byte right = consensus[activeIndRight][n.getRight().getNr()][i];
-						byte val = 0;
-						if (left==right) {
-							val = left;
-						}else {
-							if (left == 1) {
-								val = right;
-							}else if (right == 1) {
-								val = left;
-							}else {
-								val = (byte) ((left + right) / 2);
-								if (val >= 3) {
-									val = 4;
-								}
-								if (val <= 1) {
-									val = 0;
-								}						
-								
-							}
-						}				
-						consensus[activeInd][n.getNr()][i] = val;
+						left = leftconsensus[i];
+						right = rightconsensus[i];
+											
+						val = (byte) (left | right);	
+						currentconsensus[i] = val;
 					}
-				} else if (n.getLeft().getNr() == ignore) {
-					System.arraycopy(consensus[activeIndRight][n.getRight().getNr()], 0,
-							consensus[activeInd][n.getNr()], 0, consensus[0][0].length); // cop
-				} else if (n.getRight().getNr() == ignore) {
-					System.arraycopy(consensus[activeIndLeft][n.getLeft().getNr()], 0, consensus[activeInd][n.getNr()],
+				} else if (leftNr == ignore) {
+					System.arraycopy(consensus[activeIndRight][rightNr], 0,
+							consensus[activeInd][nodeNr], 0, consensus[0][0].length); // cop
+				} else if (rightNr == ignore) {
+					System.arraycopy(consensus[activeIndLeft][leftNr], 0, consensus[activeInd][nodeNr],
 							0, consensus[0][0].length);
 				}
 			}
-			getConsensusWithoutNode(n.getLeft(), ignore);
-			getConsensusWithoutNode(n.getRight(), ignore);
 			return;
 		}
 	}
@@ -295,7 +421,7 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 			getFilthyNodes(treeInput.get().getRoot());
 			getNodeConsensusSequences(treeInput.get().getRoot());
 		}
-		
+
 		operatorUpdated = false;
 		return treeInput.get().somethingIsDirty();
 	}
@@ -313,11 +439,34 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 		}
 	}
 
+	/** scratch copies used by {@link #beginScratch()}/{@link #endScratch()}, kept separate from the
+	 *  store()/restore() snapshot so a pruned pass cannot clobber it (see EdgeWeights.beginScratch) */
+	private int[] scratchActiveIndex;
+	private int[] scratchActiveMutationsIndex;
+
+	@Override
+	public void beginScratch() {
+		if (scratchActiveIndex == null || scratchActiveIndex.length != activeIndex.length) {
+			scratchActiveIndex = new int[activeIndex.length];
+			scratchActiveMutationsIndex = new int[activeMutationsIndex.length];
+		}
+		System.arraycopy(activeIndex, 0, scratchActiveIndex, 0, activeIndex.length);
+		System.arraycopy(activeMutationsIndex, 0, scratchActiveMutationsIndex, 0, activeMutationsIndex.length);
+	}
+
+	@Override
+	public void endScratch() {
+		System.arraycopy(scratchActiveIndex, 0, activeIndex, 0, activeIndex.length);
+		System.arraycopy(scratchActiveMutationsIndex, 0, activeMutationsIndex, 0, activeMutationsIndex.length);
+	}
+
+	@Override
 	public void prestore() {
 		System.arraycopy(activeIndex, 0, storedActiveIndex, 0, activeIndex.length);
 		System.arraycopy(activeMutationsIndex, 0, storedActiveMutationsIndex, 0, activeMutationsIndex.length);
 	}
 
+	@Override
 	public void reset() {
 		// undoes any previous calculation
 		System.arraycopy(storedActiveIndex, 0, activeIndex, 0, activeIndex.length);
@@ -325,8 +474,8 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 		operatorUpdated = false;
 	}
 
-	public void unstore() {
-	}
+//	public void unstore() {
+//	}
 
 	@Override
 	public void restore() {
@@ -353,40 +502,44 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 		return getEdgeMutations(nodeNr);
 	}
 
-	@Override
+	
+	@Override	
 	public double[] getTargetWeights(int fromNodeNr, List<Node> toNodeNrs) {
-		double[] distances = new double[toNodeNrs.size()];
-		byte[] currConsensus = getConsensus(fromNodeNr);
-		
-		for (int k = 0; k < toNodeNrs.size(); k++) {
-			int nodeNo = toNodeNrs.get(k).getNr();
-			byte[] consensus = getConsensus(nodeNo);
-			// calculate the distance between the two consensus
-			double sum = 0.1;
-			for (int l = 0; l < consensus.length; l++) {
-				if (consensus[l] == 1 || currConsensus[l] == 1)
-					continue;
-				sum += Math.abs(currConsensus[l] - consensus[l]);
-			}
-//			sum*=sum;
-			distances[k] = 1 / (sum);
-		}		
-		return distances;
+//		double[] distances = new double[toNodeNrs.size()];
+//		byte[] currConsensus = getConsensus(fromNodeNr);
+//		
+//		for (int k = 0; k < toNodeNrs.size(); k++) {
+//			int nodeNo = toNodeNrs.get(k).getNr();
+//			if (sequenceID[nodeNo] == sequenceID[fromNodeNr]) {
+//				distances[k] = 0;				
+//			} else {
+//				byte[] consensus = getConsensus(nodeNo);
+//				// calculate the distance between the two consensus
+//				double sum = 0.1;
+//				for (int l = 0; l < consensus.length; l++) {
+//					sum += diff[currConsensus[l]*range + consensus[l]];
+//				}
+//				distances[k] = 1 / (sum);
+//			}
+//		}
+		throw new RuntimeException("getTargetWeights not implemented for this operator. Use getTargetWeightsInteger instead.");
+//		return distances;
 	}
 	
+	@Override
 	public double[] getTargetWeightsInteger(int fromNodeNr, List<Integer> toNodeNrs) {
 		double[] distances = new double[toNodeNrs.size()];
 		byte[] currConsensus = getConsensus(fromNodeNr);
 		
 		for (int k = 0; k < toNodeNrs.size(); k++) {
 			int nodeNo = toNodeNrs.get(k);
-			byte[] consensus = getConsensus(nodeNo);
-			// calculate the distance between the two consensus
-			double sum = 0.1;
-			for (int l = 0; l < consensus.length; l++) {
-				if (consensus[l] == 1 || currConsensus[l] == 1)
-					continue;
-				sum += Math.abs(currConsensus[l] - consensus[l]);
+			double sum = minWeight;
+			if (sequenceID[nodeNo] != sequenceID[fromNodeNr]) {
+				byte[] consensus = getConsensus(nodeNo);
+				// calculate the distance between the two consensus
+				for (int l = 0; l < consensus.length; l++) {
+					sum += diff[currConsensus[l]*range +consensus[l]];
+				}
 			}
 			distances[k] = 1 / (sum);
 		}		
@@ -441,8 +594,9 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 				continue;
 			totalMutations += edgeMutations[activeMutationsIndex[i]][i];
 		}
-		System.out.println("Total mutations: " + totalMutations + " number of patters " + patternCount);
-		
+//		System.out.println("Total mutations: " + totalMutations + " number of patters " + patternCount);
+//		System.exit(0);
+
 	}
 	
 	public String getTree() {
@@ -493,23 +647,25 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 			diff = doublemuts;
 		}
 
-		double sum = 0;
-
 		// format diff to only use 4 decimals
 		String diffStr = String.format("%.1f", diff);
-		double total_muts = 0;
-		if (n.isLeaf() || n.isRoot()) {
-
-		} else {
-			total_muts = edgeMutations[activeMutationsIndex[n.getNr()]][n.getNr()]
-					+ edgeMutations[activeMutationsIndex[n.getLeft().getNr()]][n.getLeft().getNr()]
-					+ edgeMutations[activeMutationsIndex[n.getRight().getNr()]][n.getRight().getNr()];
-		}
-		if (!n.isRoot() && !n.getParent().isRoot()) {
+		
+//		System.out.println("consensus: " + Arrays.toString(getConsensus(nodeNr)));
+//		System.out.println("mutations: " + edgeMutations[activeMutationsIndex[nodeNr]][nodeNr]);
+		
+		final int nodeNr = n.getNr();
+		if (!n.isRoot()) {
+			String str = "null";
+//			if (mutations[activeMutationsIndex[nodeNr]][nodeNr] != null) {
+//				str = mutations[activeMutationsIndex[nodeNr]][nodeNr].toString();
+//				str = str.replace(" ", "");
+//				str = str.replace("[", "{");
+//				str = str.replace("]", "}");
+//			}			
 			buf.append(
-					"[&diffs=" + diffStr + ", muts=" + edgeMutations[activeMutationsIndex[n.getNr()]][n.getNr()] + "]");
+					"[&sum=" +  edgeMutations[activeMutationsIndex[nodeNr]][nodeNr] + "]");
 		} else {
-			buf.append("[&muts=" + edgeMutations[activeMutationsIndex[n.getNr()]][n.getNr()] + "]");
+			buf.append("[&sum=" + edgeMutations[activeMutationsIndex[nodeNr]][nodeNr] + "]");
 		}
 		buf.append(":").append(n.getLength());
 
@@ -527,7 +683,7 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 
 	@Override
 	public double minEdgeWeight() {
-		return minWeight/16;
+		return minWeight;
 	}
 
 
@@ -535,6 +691,26 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 //	public byte[] getNodeConsensus(int NodeNo) {		
 //		return getConsensus(NodeNo);
 //	}
+	
+	
+	private class Mutation {
+	    byte from;
+		byte to;
+		int postion;
+		
+		Mutation(byte from, byte to, int postion) {
+			this.from = from;
+			this.to = to;
+			this.postion = postion;
+		}
+		
+		@Override
+		public String toString() {
+            return from +":" + postion + ":" + to;
+        }
+		
+	}
+		
 	
 
 
