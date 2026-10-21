@@ -24,9 +24,9 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
     
     final public Input<Double> maxWeightInput = new Input<>("maxWeight", "maximum weight for an edge", 10.0);
     
-    final public Input<Double> minWeightInput = new Input<>("minWeight", "minimum weight for an edge; floors the edge "
-    		+ "weights so a perfectly placed subtree still has a non-zero reverse proposal probability, and sets the "
-    		+ "offset added to every target weight", 0.1);
+    final public Input<Double> minWeightInput = new Input<>("minWeight", "offset added to every edge weight, so a "
+    		+ "perfectly placed subtree still has a non-zero reverse proposal probability; also the offset added to "
+    		+ "every target weight", 0.1);
 
 	protected int hasDirt;
 

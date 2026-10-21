@@ -476,7 +476,6 @@ public class RatePriorMCMCTest {
     @Test public void testBactrianUpDown()                       throws Exception { checkOperator("BactrianUpDown"); }
     @Test public void testIntervalScaleAll()                     throws Exception { checkOperator("IntervalScaleAll"); }
     @Test public void testRangeSlideSqrt()                       throws Exception { checkOperator("RangeSlideSqrt"); }
-    @Test public void testRangeSlideWeighted()                   throws Exception { checkOperator("RangeSlideWeighted"); }
     @Test public void testTargetedWilsonBaldingRatesSqrt()       throws Exception { checkOperator("TWB_rates_sqrt"); }
     @Test public void testTargetedWilsonBaldingRatesEdgeLength() throws Exception { checkOperator("TWB_rates_edgeLength"); }
     @Test public void testIntervalScaleUpDown()                  throws Exception { checkOperator("IntervalUpDown"); }

@@ -1,0 +1,771 @@
+% Supplementary text: operators in TargetedBeast.
+% Body only -- \input this into your manuscript supplement.
+% Requires: amsmath, amssymb, booktabs, verbatim (all standard).
+% For supplementary numbering, add to your preamble:
+%   \renewcommand{\thesection}{S\arabic{section}}
+%   \renewcommand{\theequation}{S\arabic{equation}}
+%   \renewcommand{\thetable}{S\arabic{table}}
+
+\section{Operators: proposal mechanics and Hastings ratios}
+\label{sec:operators}
+
+This section documents every operator in the \texttt{targetedbeast.operators} package: the
+proposal it makes, its pseudocode, and the Hastings ratio it returns.
+
+\subsection{Notation and conventions}
+\label{sec:ops-notation}
+
+We write $x$ for the state before a proposal and $y$ for the state after it, and denote by a prime
+any quantity recomputed in $y$. For a node $v$, $h(v)$ is its height (age) and
+$\ell(v) = h(\mathrm{pa}(v)) - h(v)$ its branch duration, with $\ell(\mathrm{root}) = 0$. In a
+subtree-prune-and-regraft move, $i$ is the node whose subtree is moved, $p = \mathrm{pa}(i)$,
+$C_{iP}$ is the sibling of $i$, $P_{iP} = \mathrm{pa}(p)$, $j$ is the regraft target (meaning the
+edge above node $j$) and $j_P = \mathrm{pa}(j)$.
+
+Two quantities supplied by the \texttt{EdgeWeights} interface drive all targeted choices. The
+\emph{edge weight} $w(v)$ is the parsimony or consensus mutation load on the edge above $v$, with
+normaliser $W = \sum_{v \neq \mathrm{root}} w(v)$; it is used to decide \emph{which} subtree to
+move, so that poorly resolved parts of the tree are visited more often. The \emph{target weight}
+$D(i,k)$ measures the sequence closeness of edge $k$ to the pruned subtree $i$ (large values mean
+similar sequences); it is used to decide \emph{where} to move it.
+
+Every operator returns
+\begin{equation}
+\log \mathrm{HR} \;=\; \log\frac{q(x \mid y)}{q(y \mid x)} \;+\; \log |J| ,
+\label{eq:hr-def}
+\end{equation}
+the log ratio of the reverse and forward proposal densities plus the log Jacobian of any
+deterministic transformation applied to continuous parameters.
+
+Two mechanics recur throughout and are stated once here.
+
+\paragraph{Weighted categorical draw.}
+All targeted choices use the same linear scan: given a weight vector $a$ with total
+$A = \sum_k a_k$, draw $u \sim \mathrm{Uniform}(0, A)$ and return the first index at which the
+cumulative sum exceeds $u$. Selecting index $k$ contributes $-\log(a_k / A)$ to the forward term
+of Eq.~\eqref{eq:hr-def}, and the corresponding reverse selection, evaluated in $y$, contributes
+$+\log(a'_{k'} / A')$.
+
+\paragraph{Scale kernels and the $-2$ correction.}
+Two scale kernels appear below, and they carry different Hastings ratios. The first is the
+\emph{uniform reciprocal} kernel $s = f + U(0,1)\,(1/f - f)$ used by
+\texttt{IntervalScaleOperator}. Reversing a move made with $s$ requires drawing $\tilde{s} = 1/s$,
+i.e.\ $\tilde{u} = (1/s - f)/(1/f - f)$, so $|\mathrm{d}\tilde{u}/\mathrm{d}u| = 1/s^{2}$; scaling
+$k$ coordinates therefore gives
+\begin{equation}
+\mathrm{HR} = s^{k} \cdot s^{-2} = s^{k-2}.
+\label{eq:scale-minus2}
+\end{equation}
+The second is the \emph{log-symmetric} kernel $s = \exp(\sigma X)$ with $X$ symmetric about zero,
+used by the Bactrian kernel distribution and by all \texttt{getScalerExp} calls. Here $\log s$ is
+symmetric, forward and reverse kernel densities are equal, and the Hastings ratio is the pure
+Jacobian
+\begin{equation}
+\mathrm{HR} = s^{k},
+\label{eq:scale-nominus2}
+\end{equation}
+with no $-2$ term. This is exactly why \texttt{IntervalScaleOperator} returns $(m-2)\log s$,
+whereas \texttt{BactrianIntervalScaleOperator} returns $m \log s$. Both are correct for the
+kernel they use.
+
+\subsection{Mutation-weighted node selection (\texttt{ConsensusWeights})}
+\label{sec:ops-base}
+
+\texttt{ConsensusWeights} is not an operator; it supplies the mutation-weighted node-selection
+terms shared by the targeted moves. The weight of the edge above node $v$ is offset and capped,
+\begin{equation}
+w(v) = \texttt{minWeight} + \min\!\big(\texttt{maxWeight},\; m_v\big),
+\label{eq:capped-weight}
+\end{equation}
+where $m_v$ is the (pseudo-parsimony) number of mutations on that edge. The offset keeps
+zero-mutation edges reachable, so a perfectly placed subtree still has a non-zero reverse
+proposal probability; the cap stops a few mutation-rich edges monopolising the draw. The offset
+is additive rather than a floor: a floor would collapse every edge with $0 < m_v \le
+\texttt{minWeight}$ onto \texttt{minWeight}, which \texttt{WeightBasedNodeRandomizer} would then
+misread as a zero-mutation edge through its \texttt{minEdgeWeight()} eligibility test.
+
+{\small\begin{verbatim}
+getNodeToOperate():                           # forward selection
+    M <- sum over non-root v of w(v)
+    v <- draw proportional to w(v)
+    logHR -= log( w(v) / M )
+    return v
+
+getReverseNodeToOperateContribution(v):       # reverse selection, after the move
+    edgeWeights.updateByOperator()            # refresh mutation counts on the new tree
+    M' <- sum over non-root k of w'(k)
+    logHR += log( w'(v) / M' )
+\end{verbatim}}
+
+\begin{equation}
+\log \mathrm{HR}_{\mathrm{select}}
+= \log \frac{w'(i) \,/\, M'}{w(i) \,/\, M}.
+\label{eq:base-select}
+\end{equation}
+
+Target selection uses a second quantity over the consensus vectors $c$:
+\texttt{getTargetWeightsInteger} returns
+\begin{equation}
+d(i,k) = \frac{1}{\texttt{minWeight} + \lVert c_i - c_k \rVert_1},
+\label{eq:target-weight}
+\end{equation}
+which \texttt{TargetedWilsonBalding} squares before normalising. So \texttt{minWeight} sets both
+the node-selection offset in Eq.~\ref{eq:capped-weight} and the target-selection offset here.
+The helper \texttt{doReplacementMove} performs the standard SPR rewiring and the dirty-flag walk
+to the most recent common ancestor; it does not contribute to the Hastings ratio.
+
+\subsection{\texttt{TargetedWilsonBalding}}
+\label{sec:ops-twb}
+
+A subtree-prune-and-regraft move. The subtree to move is chosen by mutation load; the regraft edge
+is chosen by sequence similarity, evaluated on the tree \emph{with subtree $i$ pruned out} so that
+the choice is not biased by $i$'s own contribution to the consensus sequences; and the new
+attachment height is uniform on the target edge. Two selection modes are available
+(Table~\ref{tab:twb-modes}).
+
+\begin{table}[htbp]
+\centering
+\caption{Selection modes of \texttt{TargetedWilsonBalding}. The modes differ only in how the
+subtree to move is chosen; the target edge is chosen by parsimony weight in both.}
+\label{tab:twb-modes}
+\begin{tabular}{ll}
+\toprule
+\texttt{useEdgeLength} & node weight $w(v)$ \\
+\midrule
+\texttt{true}           & $\ell(v)$ (branch duration) \\
+\texttt{false} (default) & \texttt{getEdgeWeights(v)} (parsimony) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+{\small\begin{verbatim}
+proposal():
+    # --- 1. pick the subtree to move -------------------------------------
+    W <- sum over non-root v of w(v)
+    i <- draw proportional to w(.)
+    logHR -= log( w(i) / W )
+    p <- parent(i);  if p is root: reject
+
+    # --- 2. candidate regraft edges --------------------------------------
+    C <- { v != root : h(parent(v)) > h(i) }         # edges spanning i's height
+    if C is empty: reject
+    CiP <- sibling(i)
+    anc <- ancestors of i that lie in C
+
+    edgeWeights.prestore()
+    edgeWeights.updateByOperatorWithoutNode(i, anc)  # consensus WITHOUT subtree i
+    C <- C without { p, i }
+    d[k] <- D(i,k)^2  for k in C
+    d[CiP] <- 0                                      # cannot re-pick the current sibling
+
+    # --- 3. pick the target ----------------------------------------------
+    j <- draw proportional to d
+    logHR -= log( d[j] / sum(d) )
+    edgeWeights.reset()
+    jP <- parent(j)
+    if j is root or jP == p or j == p or jP == i: reject
+
+    # --- 4. new attachment height, uniform on the target edge ------------
+    newRange <- h(jP)  - max(h(i), h(j))
+    oldRange <- h(PiP) - max(h(i), h(CiP))
+    h(p) <- max(h(i), h(j)) + U(0,1) * newRange
+    logHR += log( newRange / |oldRange| )
+
+    # --- 5. rewire --------------------------------------------------------
+    replace(PiP, p, CiP);  replace(p, CiP, j);  replace(jP, j, p)
+    mark MRCA(PiP, p) dirty
+
+    # --- 6. reverse node-selection term ----------------------------------
+    edgeWeights.prestore();  edgeWeights.updateByOperator()
+    W' <- sum over non-root k of w'(k)
+    logHR += log( w'(i) / W' )
+
+    # --- 7. reverse target-selection term --------------------------------
+    #        mirror of steps 2-3 evaluated in state y, with target = old sibling CiP
+    C' <- { v != root : h'(parent(v)) > h(i) } without { parent'(i), i }
+    edgeWeights.updateByOperatorWithoutNode(i, ancestors of i in C')
+    d'[k] <- D'(i,k)^2;   d'[new sibling of i] <- 0
+    if CiP not in C' or new sibling not in C': reject
+    logHR += log( d'[CiP] / sum(d') )
+    edgeWeights.reset()
+
+    return logHR
+\end{verbatim}}
+
+The Hastings ratio is the product of three independent contributions: which subtree was picked,
+which target edge it was attached to, and where on that edge it was attached,
+\begin{equation}
+\log \mathrm{HR}
+= \log\frac{w'(i)/W'}{w(i)/W}
+\;+\; \log\frac{d'(C_{iP}) \big/ \sum_k d'_k}{d(j) \big/ \sum_k d_k}
+\;+\; \log\frac{h(j_P) - \max\{h(i), h(j)\}}{h(P_{iP}) - \max\{h(i), h(C_{iP})\}},
+\label{eq:twb}
+\end{equation}
+where $d_k = D(i,k)^2$ is computed on the $i$-pruned tree with $d_{C_{iP}} \equiv 0$, and $d'_k$
+likewise with $d'$ of the new sibling set to zero. Forcing those two entries to zero is what makes
+the target term a proper mirror: the forward move cannot re-select the current sibling, and the
+reverse move cannot re-select the new one.
+
+In the branch-length mode the reverse normaliser is updated incrementally as
+$W' = W - \ell(i) + \ell'(i)$. This is exact, because an SPR changes the total tree length by
+exactly $h'(p) - h(p)$, which is precisely $\ell'(i) - \ell(i)$.
+
+\subsection{\texttt{TargetedWilsonBaldingRates}}
+\label{sec:ops-twbr}
+
+Identical to \texttt{TargetedWilsonBalding} in structure, with one addition: the clock rate on the
+moved stem is rescaled so that the genetic branch length $r_i \ell(i)$ is preserved, leaving the
+likelihood contribution of that edge unchanged. The optional \texttt{sqrtWeights} flag replaces
+$w(v)$ by $\sqrt{w(v)}$ in the node-selection draw, in both directions, so that a handful of
+high-mutation edges do not dominate selection.
+
+{\small\begin{verbatim}
+    ... steps 1-6 exactly as TargetedWilsonBalding ...
+
+    # constant-distance rate co-scaling on the moved stem
+    r_i <- r_i * oldLen(i) / newLen(i)
+    logHR += log( oldLen(i) / newLen(i) )
+
+    ... step 7 exactly as TargetedWilsonBalding ...
+\end{verbatim}}
+
+\begin{equation}
+\log \mathrm{HR} = \log \mathrm{HR}_{\mathrm{WB}} \;+\; \log\frac{\ell(i)}{\ell'(i)},
+\label{eq:twbr}
+\end{equation}
+where $\log \mathrm{HR}_{\mathrm{WB}}$ is Eq.~\eqref{eq:twb} and the second term is the Jacobian of
+the map $r_i \mapsto r_i \ell(i)/\ell'(i)$. Only the stem is rescaled. Co-scaling the sibling and
+target edges as well would rescale several rates by large factors whenever a reattached edge
+becomes short, which degrades both the rate prior and the acceptance rate.
+
+\subsection{\texttt{RangeSlide}}
+\label{sec:ops-rangeslide}
+
+A subtree slide that displaces $p$ by a fixed path distance $\delta$ through the tree, in any
+direction, and then attaches it uniformly at random to one of the edges reached at exactly that
+distance. Because the reachable set is enumerated in the same way in both directions, the Hastings
+ratio reduces to the ratio of the two set sizes. The node-selection weight is configurable
+(Table~\ref{tab:rangeslide-modes}).
+
+\begin{table}[htbp]
+\centering
+\caption{Node-selection weights in \texttt{RangeSlide}.}
+\label{tab:rangeslide-modes}
+\begin{tabular}{ll}
+\toprule
+mode & $w(v)$ \\
+\midrule
+\texttt{weightByBranchLength} & $\ell(v)$, reaching long-branch tips that carry no mutations \\
+\texttt{uniform}, or no \texttt{edgeWeights} & $1$ \\
+\texttt{sqrtWeights} & $\sqrt{w(v)}$ \\
+default & $w(v)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+{\small\begin{verbatim}
+collectTargets(start, distLeft, isUp):   # enumerate edges at exact path distance
+    if start is a leaf:
+        return { start -> h(parent) - distLeft }  if ell(start) > distLeft  else {}
+    if isUp:
+        if start is root:          return { start -> h(start) + distLeft }
+        if ell(start) > distLeft:  return { start -> h(start) + distLeft }
+        distLeft -= ell(start)
+        return collectTargets(parent(start),  distLeft, up)
+             + collectTargets(sibling(start), distLeft, down)
+    else:
+        if ell(start) > distLeft:  return { start -> h(parent(start)) - distLeft }
+        distLeft -= ell(start)
+        return collectTargets(left(start),  distLeft, down)
+             + collectTargets(right(start), distLeft, down)
+
+proposal():
+    if rates given: oldLen[k] <- ell(k) for all k
+
+    # --- 1. pick the subtree ---------------------------------------------
+    W <- sum over non-root v of w(v)
+    i <- draw proportional to w(.)
+    logHR -= log( w(i) / W )
+    p <- parent(i);  CiP <- sibling(i);  PiP <- parent(p)
+
+    # --- 2. enumerate targets at distance delta --------------------------
+    delta <- |kernel.getRandomDelta(size)|
+    T <- collectTargets(p, delta, up) + collectTargets(CiP, delta, down)
+    T <- { t in T : height(t) >= h(i) }        # attachment must stay above i
+    if T is empty: reject
+
+    # --- 3. uniform target -----------------------------------------------
+    (target, newHeight) <- uniform element of T
+    logHR -= log( 1 / |T| )
+
+    # --- 4. rewire (handles the new-root and was-root cases) -------------
+    if target not in { p, CiP }: standard SPR rewire, updating the root if needed
+    h(p) <- newHeight
+
+    # --- 5. reverse target set: same delta, same height floor ------------
+    T' <- collectTargets(p, delta, up) + collectTargets(sibling'(i), delta, down)
+    T' <- { t in T' : height(t) >= h(i) }
+    logHR += log( 1 / |T'| )
+
+    # --- 6. reverse node-selection term ----------------------------------
+    edgeWeights.prestore();  edgeWeights.updateByOperator()
+    W' <- sum over non-root k of w'(k)
+    logHR += log( w'(i) / W' )
+
+    # --- 7. optional constant-distance rate co-scaling of the stem -------
+    if rates given and oldLen(i) > 0 and newLen(i) > 0:
+        r_i <- r_i * oldLen(i) / newLen(i)
+        logHR += log( oldLen(i) / newLen(i) )
+
+    return logHR
+\end{verbatim}}
+
+\begin{equation}
+\log \mathrm{HR}
+= \log\frac{w'(i)/W'}{w(i)/W}
+\;+\; \log\frac{|T|}{|T'|}
+\;+\; \Big[\log\frac{\ell(i)}{\ell'(i)}\Big]_{\mathrm{rates}},
+\label{eq:rangeslide}
+\end{equation}
+the last term present only when branch rates are co-scaled. The step size $\delta$ is drawn from a
+symmetric kernel and the \emph{same} $\delta$ is used to enumerate $T'$, so the step-size density
+cancels and never enters the Hastings ratio. The height floor $h(i)$ is likewise unchanged by the
+move, so the filter applied to $T$ and $T'$ is a genuine mirror.
+
+A variant that chooses among $T$ by target weight rather than uniformly is present in the code but
+disabled, because its reverse term cannot reliably re-identify the original target when a sibling
+edge has length zero.
+
+\subsection{\texttt{WeightedWideOperator}}
+\label{sec:ops-wide}
+
+A wide exchange: a subtree is picked, then reattached to any edge alive at the current height of
+$p$. Since $h(p)$ never changes there is neither a height term nor a Jacobian.
+
+{\small\begin{verbatim}
+weightedProposal():                              # when edgeWeights is supplied
+    W <- sum over non-root v of w(v)             # w(v), or sqrt(w(v))
+    i <- draw proportional to w(.)
+    logHR -= log( w(i) / W )
+    p <- parent(i);  if p is root: reject
+    CiP <- sibling(i)
+
+    C <- { v != root : h(v) < h(p) < h(parent(v)) }    # edges alive at height h(p)
+    if C is empty: reject
+    C <- C + { CiP }                                   # the current attachment
+    d[k] <- D(i,k)^2  for k in C
+
+    j <- draw proportional to d
+    logHR -= log( d[j]   / sum(d) )
+    logHR += log( d[CiP] / sum(d) )                    # reverse target term
+    if j is root or parent(j) == p or j == p or parent(j) == i: reject
+
+    standard SPR rewire;  mark MRCA dirty
+
+    edgeWeights.prestore();  edgeWeights.updateByOperator()
+    W' <- sum over non-root k of w'(k)
+    logHR += log( w'(i) / W' )
+    return logHR
+
+unweightedProposal():                            # when edgeWeights is absent
+    i <- uniform over all nodes;  if root: reject
+    C <- { v != root : h(v) < h(p) < h(parent(v)) };  if empty: reject
+    j <- uniform over C
+    ... same validity checks and rewiring ...
+    return 0
+\end{verbatim}}
+
+The two target terms share the normaliser $\sum_k d_k$, which therefore cancels, leaving only the
+ratio of the two squared target weights:
+\begin{equation}
+\log \mathrm{HR}_{\mathrm{weighted}}
+= \log\frac{w'(i)/W'}{w(i)/W} \;+\; \log\frac{D(i, C_{iP})^{2}}{D(i, j)^{2}},
+\qquad
+\log \mathrm{HR}_{\mathrm{unweighted}} = 0 .
+\label{eq:wide}
+\end{equation}
+Unlike the Wilson--Balding moves of Sections~\ref{sec:ops-twb}--\ref{sec:ops-twbr}, the target
+weights here are computed on the unpruned tree and the reverse target probability is evaluated with
+the pre-move weight vector. This is exact provided the target weights and the candidate set $C$ are
+unchanged by the move; the latter holds by construction, since $h(p)$ is untouched.
+
+\subsection{\texttt{WeightBasedNodeRandomizer}}
+\label{sec:ops-wbnr}
+
+A burst of $K = \lceil N \cdot \texttt{percentage} \rceil$ nearest-neighbour interchanges,
+restricted to nodes sitting on near-zero-mutation edges, that is, to topological rearrangements the
+sequence data cannot distinguish. Branch rates are optionally rescaled to keep genetic distances
+constant. A node is eligible if
+\begin{equation}
+v \in \mathcal{C}
+\iff
+\begin{cases}
+v \text{ internal, } v \neq \mathrm{root}, \ \mathrm{pa}(v) \neq \mathrm{root}, \\
+h(\mathrm{uncle}(v)) \le h(\mathrm{pa}(v)), \\
+w(v) \le \lambda \ \text{ and } \ w(\mathrm{pa}(v)) \le \lambda,
+\end{cases}
+\label{eq:wbnr-eligible}
+\end{equation}
+with $\lambda = \texttt{minEdgeWeight()}$. Eligibility must be evaluated identically in the forward
+scan and in the reverse recount; otherwise the counts below are not a valid mirror.
+
+{\small\begin{verbatim}
+proposal():
+    K <- ceil( nodeCount * percentage )
+    C <- { v : isEligible(v) };  if |C| == 0: reject
+
+    repeat K times:
+        j   <- uniform over C
+        par <- parent(j);   sib <- sibling(j)
+        gp  <- parent(par); unc <- uncle(j)
+
+        exchangeNodes(sib, unc, par, gp)           # NNI: swap sib and unc
+        mark gp dirty
+
+        if rates given:                            # constant-distance co-scaling
+            tOldSib <- h(par) - h(sib);  tNewSib <- h(gp)  - h(sib)
+            tOldUnc <- h(gp)  - h(unc);  tNewUnc <- h(par) - h(unc)
+            if tNewSib <= 0 or tNewUnc <= 0: reject
+            r_sib <- r_sib * tOldSib / tNewSib
+            r_unc <- r_unc * tOldUnc / tNewUnc
+            logHR += log(tOldSib/tNewSib) + log(tOldUnc/tNewUnc)
+
+        # only sib, unc, their children and j's children can change status
+        C' <- C updated over { sib, unc, children(sib), children(unc), children(j) }
+        logHR += log( |C| / |C'| )
+        C <- C'
+
+    return logHR
+\end{verbatim}}
+
+The per-step candidate counts telescope, so only the set size before the first swap and after the
+last one survive:
+\begin{equation}
+\log \mathrm{HR}
+= \log\frac{|\mathcal{C}_{0}|}{|\mathcal{C}_{K}|}
+\;+\; \sum_{k=1}^{K}
+\left[
+\log\frac{t^{\mathrm{old}}_{\mathrm{sib},k}}{t^{\mathrm{new}}_{\mathrm{sib},k}}
++ \log\frac{t^{\mathrm{old}}_{\mathrm{unc},k}}{t^{\mathrm{new}}_{\mathrm{unc},k}}
+\right].
+\label{eq:wbnr}
+\end{equation}
+Node heights are unchanged by an interchange, so only the sibling and uncle branches change
+duration; those are the only two rates rescaled, and the sum above is their Jacobian. Edge weights
+are not refreshed between the $K$ sub-swaps, which is justified because by construction every edge
+involved carries at most $\lambda$ mutations.
+
+\subsection{\texttt{HeightBasedNodeRandomizer}}
+\label{sec:ops-hbnr}
+
+The same structure as Section~\ref{sec:ops-wbnr}, but candidacy is defined by time rather than by
+mutations: an internal node is a candidate when its older child is close to it in age. No edge
+weights and no branch rates are involved.
+
+{\small\begin{verbatim}
+proposal():
+    L     <- total tree length
+    limit <- L * (percentage + 1e-6)
+    K     <- floor(nodeCount * percentage) + 1
+
+    C <- { g internal : not both children are leaves,
+                        older child a is internal,
+                        h(g) - h(a) < limit }
+
+    repeat K times:
+        if |C| == 0: reject
+        g   <- uniform over C
+        par <- older child of g;   unc <- younger child of g
+        if par is a leaf: reject                        # dated tips
+        i   <- uniform over { left(par), right(par) }   # symmetric, cancels
+
+        exchangeNodes(i, unc, par, g);  mark g dirty
+
+        recheck the candidacy of par only  ->  |C'|
+        logHR += log( |C| / |C'| )
+        C <- C'
+
+    return logHR
+\end{verbatim}}
+
+\begin{equation}
+\log \mathrm{HR} = \log\frac{|\mathcal{C}_{0}|}{|\mathcal{C}_{K}|}.
+\label{eq:hbnr}
+\end{equation}
+
+Rechecking the candidacy of \texttt{par} alone is sufficient. The interchange leaves all heights
+fixed and the total tree length invariant, because the sibling branch gains exactly what the uncle
+branch loses; hence \texttt{limit} is constant across the sweep. After the swap the children of $g$
+are \texttt{par} and $i$ with $h(i) < h(\texttt{par})$, so the older child of $g$, and therefore
+the candidacy of $g$ itself, is unchanged; \texttt{unc} and $i$ retain their own heights and
+children. Only \texttt{par} has exchanged a child. The uniform choice between the two children of
+\texttt{par} is symmetric and contributes nothing.
+
+\subsection{\texttt{NodeRandomizer2}}
+\label{sec:ops-nr2}
+
+A sequence of $K = \lfloor N \cdot \texttt{percentage} \rfloor$ interchanges in which the
+grandparent is chosen by a soft mutation-based weight rather than from a hard candidate set:
+eligible nodes receive weight $1$ and all others a small floor $\epsilon$, so that the reverse move
+always has positive probability. The companion class \texttt{NodeRandomizer22} is identical except
+that $\epsilon = 0.001$ rather than $0.01$.
+
+{\small\begin{verbatim}
+proposal():
+    K <- floor( nodeCount * percentage )
+    repeat K times: logHR += singleProposal()
+
+singleProposal():
+    # --- forward weights over grandparents -------------------------------
+    for each internal g whose older child a is internal:
+        dev[g] <- 1        if w(a) <= limit       # limit = minEdgeWeight(), or mutLimit
+                  epsilon  otherwise              # keeps the reverse move reachable
+    g <- draw proportional to dev
+    logHR -= log( dev[g] / sum(dev) )
+
+    # --- the interchange --------------------------------------------------
+    par <- older child of g;  unc <- younger child of g
+    if par is a leaf: reject
+    i   <- uniform over { left(par), right(par) }   # symmetric, cancels
+    exchangeNodes(i, unc, par, g);  mark g dirty
+
+    # --- reverse weights, same node g ------------------------------------
+    edgeWeights.prestore();  edgeWeights.updateByOperator()
+    recompute dev' on the new tree
+    logHR += log( dev'[g] / sum(dev') )
+    edgeWeights.reset()
+    return logHR
+\end{verbatim}}
+
+\begin{equation}
+\log \mathrm{HR}
+= \sum_{k=1}^{K}
+\log\frac{\mathrm{dev}'_{k}(g_k) \big/ \sum_v \mathrm{dev}'_{k}(v)}
+         {\mathrm{dev}_{k}(g_k) \big/ \sum_v \mathrm{dev}_{k}(v)} .
+\label{eq:nr2}
+\end{equation}
+
+The reverse move is the interchange at the \emph{same} grandparent $g_k$, which is why the same
+index appears in numerator and denominator. No additional narrow-exchange correction of the form
+$\log(\mathrm{validGP}/\mathrm{validGP}')$ is required, because the grandparent is drawn from the
+explicit distribution $\mathrm{dev}$, which is already accounted for in both directions.
+
+\subsection{\texttt{IntervalScaleOperator}}
+\label{sec:ops-interval}
+
+This operator scales the \emph{intervals} $h(v) - \max_c h(c)$ between a node and its oldest child,
+rather than the heights themselves. Leaf ages are therefore preserved exactly and the move is safe
+for serially sampled data.
+
+\paragraph{Mode A: one shared scaler.}
+{\small\begin{verbatim}
+proposal():
+    s  <- getScaler()                    # uniform reciprocal: f + U(0,1)*(1/f - f)
+    L  <- tree length
+    m  <- resampleNodeHeight(root, s)    # returns the number of internal nodes touched
+    L' <- tree length
+    a  <- L' / L                         # realised scaler
+
+    logHR <- (m - 2) * log(s)
+    for each 'down' parameter:  d <- d / a;  logHR -= log(a)
+    for each 'up'   parameter:  u <- u * a;  logHR += log(a)
+    return logHR
+
+resampleNodeHeight(v, s):                # post-order: children move first
+    if v is a leaf: return 0
+    m <- 1 + resample(left(v), s) + resample(right(v), s)
+    interval <- h(v) - max(h(left(v)), h(right(v)))    # captured before children moved
+    h(v) <- max(h(left(v)), h(right(v))) + interval * s
+    return m
+\end{verbatim}}
+
+\begin{equation}
+\log \mathrm{HR} = (m-2)\log s \;-\; n_{\mathrm{down}} \log a \;+\; n_{\mathrm{up}} \log a,
+\qquad a = L'/L,
+\label{eq:interval-a}
+\end{equation}
+with $m$ the number of internal nodes. The $-2$ is the reciprocal-kernel correction of
+Eq.~\eqref{eq:scale-minus2}.
+
+\paragraph{Mode B: independent per-node scalers.}
+Each internal node receives its own log-normal scaler, optionally with a step size inversely
+proportional to the mutations on its two child edges, so that nodes whose position is well
+determined by the data move less.
+
+{\small\begin{verbatim}
+resampleNodeHeight(v):
+    if v is a leaf: return 0
+    logHR <- resample(left(v)) + resample(right(v))
+    if edgeWeights given:
+        s <- exp( Normal(0,1) * scaleFactor / (w(left(v)) + w(right(v))) )
+    else:
+        s <- exp( Normal(0,1) * scaleFactor )
+    interval <- h(v) - max(h(left(v)), h(right(v)))
+    h(v) <- max(h(left(v)), h(right(v))) + interval * s
+    logHR += log(s)
+    return logHR
+\end{verbatim}}
+
+\begin{equation}
+\log \mathrm{HR} = \sum_{v \ \mathrm{internal}} \log s_v .
+\label{eq:interval-b}
+\end{equation}
+
+This is a pure Jacobian, by Eq.~\eqref{eq:scale-nominus2}: the kernel is symmetric in $\log s$, and
+the per-node step size depends only on parsimony weights, which node heights do not affect, so
+forward and reverse kernel densities are identical. The \texttt{up} and \texttt{down} lists are
+ignored in this mode. The tuning parameter is interpreted as a log standard deviation in mode B and
+coerced in log space, and as a scale factor in $(0,1)$ coerced on the logit scale in mode A.
+
+\subsection{\texttt{BactrianIntervalScaleOperator}}
+\label{sec:ops-bactrian}
+
+As Section~\ref{sec:ops-interval}, but with a Bactrian (bimodal, log-symmetric) kernel in place of
+both scalers, and with support for sampled ancestors. Two consequences follow. First, because the
+Bactrian scaler is $s = \exp(\sigma X)$ with $X$ symmetric about zero, the proposal density ratio
+is one and the Hastings ratio is the bare Jacobian of Eq.~\eqref{eq:scale-nominus2}:
+\begin{equation}
+\log \mathrm{HR}_{\mathrm{A}} = m \log s \;-\; n_{\mathrm{down}} \log a \;+\; n_{\mathrm{up}} \log a,
+\qquad
+\log \mathrm{HR}_{\mathrm{B}} = \sum_{v} \log s_v ,
+\label{eq:bactrian}
+\end{equation}
+with no $-2$ correction. Second, sampled-ancestor (fake) nodes are skipped and excluded from $m$
+and from the sum, so that the exponent counts exactly the coordinates actually moved.
+
+\subsection{\texttt{IntervalRateCoScaler}}
+\label{sec:ops-coscaler}
+
+Four mutually exclusive modes, selected by which inputs are supplied. Modes 3 and 4 reproduce modes
+B and A of Section~\ref{sec:ops-interval} exactly, including the $(m-2)\log s$ exponent and the
+\texttt{up} and \texttt{down} terms. Modes 1 and 2 are described here.
+
+\paragraph{Mode 1: prior-preserving rotation (branch rates and standard deviation supplied).}
+Scaling node heights changes every branch duration, so naively rescaling all rates to preserve
+$r\ell$ displaces the entire rate vector and inflates the log-normal rate prior by $O(n)$. Instead,
+after the intervals are scaled, the log-rate residual vector is \emph{rotated} towards the
+distance-compensating direction by an angle that serves as a tunable step size.
+
+Write $z_v = \log r_v$, $m_0 = \bar{z}$ and $c = z - m_0 \mathbf{1}$. The log-normal rate prior
+depends on $z$ only through $\sum_v z_v$ and $\sum_v z_v^2$, that is, only through $m_0$ and
+$\lVert c \rVert$. Any map preserving both leaves the rate prior exactly invariant, and a rotation
+of $c$ is such a map.
+
+{\small\begin{verbatim}
+proposal():   # branch rates and stdev both supplied
+    # (1) scale the intervals independently per node, as in mode B
+    oldLen[v] <- ell(v) for all v
+    heightLogJ <- resampleNodeHeight(root)            # = sum_v log s_v
+    if any new branch length <= 0: reject
+
+    # (2) build the rotation plane
+    z[v]     <- log r_v ;  m0 <- mean(z)
+    delta[v] <- log( oldLen[v] / newLen[v] ),  delta[root] = 0
+    c <- z - m0                  (mean zero)
+    d <- delta - mean(delta)     (mean zero)
+    if ||c||^2 == 0: reject                            # all rates identical
+    g <- (d . c)/||c|| ;  m <- sqrt(||d||^2 - g^2)     # m = |d_perp|
+    if m^2 is negligible: return heightLogJ            # no direction; heights only
+
+    # (3) rotate c towards d by a symmetric random angle
+    theta <- Normal(0,1) * scaleFactor
+    if g*sin(theta) - m*cos(theta) >= 0: reject        # reversibility guard
+    e2 <- (d - ((d . c)/||c||^2) c) / m                # unit vector orthogonal to c
+    c' <- cos(theta) * c + sin(theta) * ||c|| * e2
+    r_v <- exp(m0 + c'_v) for all v;  reject if out of bounds
+
+    # (4) Jacobian of the rotation as a map of residual space
+    beta <- cos(theta) - sin(theta) * g/m
+    s    <- sin(theta) / beta ;  k <- g/m
+    det2 <- (1 + s*k)^2 + s^2
+    logJrates <- (D - 1) * log|beta| + log(det2)
+
+    return heightLogJ + logJrates
+\end{verbatim}}
+
+\begin{equation}
+\log \mathrm{HR}
+= \underbrace{\sum_{v} \log s_v}_{\text{interval scaling}}
+\;+\; \underbrace{(D-1)\log|\beta| \;+\; \log\!\big[(1+sk)^2 + s^2\big]}_{\text{rotation Jacobian}},
+\label{eq:coscaler-rot}
+\end{equation}
+where $D$ is the dimension of the rate vector and
+\begin{equation}
+\beta = \cos\theta - \frac{g}{m}\sin\theta,
+\qquad
+s = \frac{\sin\theta}{\beta},
+\qquad
+k = \frac{g}{m}.
+\label{eq:coscaler-rot-defs}
+\end{equation}
+
+The reverse move sees the branch lengths exchanged, hence $d \mapsto -d$, together with the rotated
+residual $c'$, which spans the same plane; it recovers $c$ with angle $+\theta$. This holds only if
+the rotation has not carried $c$ past $d$, that is, if $g\sin\theta - m\cos\theta < 0$. Within that
+region the reverse proposal is itself in the region, since its value is $-m < 0$, so the move is a
+closed, reversible involution; proposals outside it have no matching reverse and are rejected in
+order to preserve detailed balance. Because $\theta$ is drawn from a symmetric density the angle
+kernel contributes nothing, and because the rotation preserves $m_0$ and $\lVert c \rVert$ exactly,
+the standard deviation and the rate prior are untouched. The entire cost of the move is therefore
+borne by the likelihood, where it is controlled by the step size.
+
+\paragraph{Mode 2: constant-distance co-scaling (branch rates, no standard deviation).}
+{\small\begin{verbatim}
+resampleNodeHeight(v, rates):
+    if v is a leaf: return 0
+    oldLenL <- ell(left(v));  oldLenR <- ell(right(v))
+    logHR <- resample(left(v), rates) + resample(right(v), rates)
+    s <- getScalerExp()
+    interval <- h(v) - max(h(left(v)), h(right(v)))
+    h(v) <- max(h(left(v)), h(right(v))) + interval * s
+    logHR += log(s)
+    r_left  <- r_left  * oldLenL / newLenL ;  logHR -= log(newLenL / oldLenL)
+    r_right <- r_right * oldLenR / newLenR ;  logHR -= log(newLenR / oldLenR)
+    return logHR
+\end{verbatim}}
+
+\begin{equation}
+\log \mathrm{HR}
+= \sum_{v \ \mathrm{internal}}
+\left[ \log s_v
++ \log\frac{\ell(\mathrm{left}(v))}{\ell'(\mathrm{left}(v))}
++ \log\frac{\ell(\mathrm{right}(v))}{\ell'(\mathrm{right}(v))} \right].
+\label{eq:coscaler-naive}
+\end{equation}
+Every child branch rate is rescaled so as to hold $r\ell$ fixed. The move is correct, but it is the
+$O(n)$ rate-prior penalty it incurs that motivates mode 1.
+
+\subsection{\texttt{AdaptableOperatorSampler}}
+\label{sec:ops-sampler}
+
+A meta-operator holding a list of sub-operators. It learns which of them moves the target
+parameters, or the tree topology under a supplied tree metric, fastest per unit of runtime, and
+delegates to it.
+
+{\small\begin{verbatim}
+proposal():
+    if count > maxMoves: reject
+    record the state before the move (parameter values, or trees if a metric is set)
+    update the running mean and sum of squares of each tracked parameter
+    probs <- operator weights            # uniform during burnin, learned afterwards
+    k     <- sample an operator index from probs
+    store k and the start time
+    return operators[k].proposal()       # the sub-operator's own Hastings ratio
+
+accept() / reject():
+    record the achieved squared jump distance (or tree distance) and the elapsed
+    runtime for operator k, and update its weight accordingly
+\end{verbatim}}
+
+\begin{equation}
+\log \mathrm{HR} = \log \mathrm{HR}_{\mathrm{selected\ sub-operator}} .
+\label{eq:sampler}
+\end{equation}
+
+No mixture term appears. The selection weights are updated only in \texttt{accept} and
+\texttt{reject}, that is, after the accept-reject decision has been made, and they depend on
+accumulated summary statistics rather than on the current state. Each sub-operator is therefore
+applied as its own reversible kernel, and a mixture of reversible kernels with state-independent
+weights is itself reversible, so no selection probability enters the Hastings ratio. Adaptation is
+diminishing in the usual sense, with a burn-in period before learning begins and a further delay
+before the learned weights are used.

@@ -27,3 +27,6 @@ examples/*.xml.state
 /rateprior_distributions.pdf
 /state.backup.xml
 examples/.Rhistory
+
+# local scratch: large run inputs/outputs kept out of the package
+/examples_local/

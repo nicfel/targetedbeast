@@ -1,37 +1,47 @@
-| suite | test | TreeLength | TreeImbalance | RootFirstChildHeight | RateLogSD | Rate0 | Down |
-|---|---|---|---|---|---|---|---|
-| Co-scale | testBactrianUpDownCoScaler | pass | vacuous | pass | - | - | pass |
-| Co-scale | testBranchRatesLengthCoScaler | pass | vacuous | pass | pass | - | - |
-| Co-scale | testBranchRatesStdevCoScaler | pass | vacuous | pass | - | pass | - |
-| Co-scale | testRangeSlideRatesEdge | pass | pass | pass | pass | - | - |
-| Co-scale | testRangeSlideRatesLength | pass | pass | pass | pass | - | - |
-| Co-scale | testRangeSlideRatesSqrt | pass | pass | pass | pass | - | - |
-| Co-scale | testTargetedWilsonBaldingRatesEdgePath | pass | pass | pass | pass | - | - |
-| Co-scale | testTargetedWilsonBaldingRatesLengthPath | pass | pass | pass | pass | - | - |
-| Co-scale | testTargetedWilsonBaldingRatesSqrt | pass | pass | pass | pass | - | - |
-| Co-scale | testUpDownCoScaler | pass | vacuous | pass | - | - | pass |
-| Co-scale | testWeightBasedNodeRandomizerRatesCoScaler | vacuous | pass | vacuous | pass | - | - |
-| Tree | testBactrianIntervalRandomScaleOperator | pass | vacuous | pass | - | - | - |
-| Tree | testBactrianIntervalScaleOperator | pass | vacuous | pass | - | - | - |
-| Tree | testHeightBasedRandomizer | vacuous | pass | vacuous | - | - | - |
-| Tree | testIntervalRandomScaleOperator | pass | vacuous | pass | - | - | - |
-| Tree | testIntervalScaleOperator | pass | vacuous | pass | - | - | - |
-| Tree | testRangeSlideBranchLengthOperator | pass | pass | pass | - | - | - |
-| Tree | testRangeSlideOperator | pass | pass | pass | - | - | - |
-| Tree | testRangeSlideSqrtOperator | pass | pass | pass | - | - | - |
-| Tree | testRangeSlideUniformOperator | pass | pass | pass | - | - | - |
-| Tree | testTargWilsonBalding | pass | pass | pass | - | - | - |
-| Tree | testTargWilsonBaldingEdgeConst | pass | pass | pass | - | - | - |
-| Tree | testTargWilsonBaldingEdgeFreshWeights | pass | pass | pass | - | - | - |
-| Tree | testTargWilsonBaldingEdgeFullRecompute | pass | pass | pass | - | - | - |
-| Tree | testTargWilsonBaldingEdgeUniformNode | pass | pass | pass | - | - | - |
-| Tree | testTargWilsonBaldingEdgeUniformTarget | pass | pass | pass | - | - | - |
-| Tree | testTargWilsonBaldingEdgeWeightsPath | pass | pass | pass | - | - | - |
-| Tree | testTargWilsonBaldingFelsenstein | pass | pass | pass | - | - | - |
-| Tree | testTargWilsonBaldingFixedHeight | pass | pass | pass | - | - | - |
-| Tree | testUntargetedWideOperator | vacuous | pass | vacuous | - | - | - |
-| Tree | testWeightBasedNodeRandomizer | vacuous | pass | vacuous | - | - | - |
-| Tree | testWeightBasedNodeRandomizerWithNs | vacuous | pass | vacuous | - | - | - |
-| Tree | testWeightedWideOperator | vacuous | pass | vacuous | - | - | - |
-| Tree | testWeightedWideSqrtOperator | vacuous | pass | vacuous | - | - | - |
-| Tree | testWilsonBalding | pass | pass | pass | - | - | - |
+| Suite | Test / operator | Worst bucket pair | worst Δflow | tol (3σ) | pairs | result |
+|---|---|---|---:|---:|---:|:---:|
+| Tree | `testHeightBasedRandomizer` | TreeImbalance:3-1 | 11.500 | 857.269 | 1 | ✅ pass |
+| Tree | `testDatedWeightBasedNodeRandomizer` | TreeImbalance:3-1 | 105.000 | 797.680 | 1 | ✅ pass |
+| Tree | `testDatedControlUniform` | RootFirstChildHeight:4-2 | 57.056 | 193.657 | 63 | ✅ pass |
+| Tree | `testDatedWeightedWideOperator` | TreeImbalance:3-1 | 13.257 | 488.877 | 1 | ✅ pass |
+| Tree | `testWeightBasedNodeRandomizer` | TreeImbalance:3-1 | 193.000 | 893.306 | 1 | ✅ pass |
+| Tree | `testRangeSlideBranchLengthOperator` | TreeImbalance:3-1 | 168.906 | 445.930 | 48 | ✅ pass |
+| Tree | `testTargWilsonBaldingKeepAncestorsLength` | TreeLength:5-4 | 121.446 | 394.938 | 25 | ✅ pass |
+| Tree | `testWeightedWideOperator` | TreeImbalance:3-1 | 443.554 | 553.097 | 1 | ✅ pass |
+| Tree | `testDatedControlExchange` | TreeImbalance:3-1 | 268.667 | 786.490 | 1 | ✅ pass |
+| Tree | `testBactrianIntervalScaleOperator` | TreeLength:3-2 | 112.003 | 611.735 | 24 | ✅ pass |
+| Tree | `testWeightBasedNodeRandomizerWithNs` | TreeImbalance:3-1 | 246.000 | 773.529 | 1 | ✅ pass |
+| Tree | `testTargWilsonBaldingKeepAncestorsConst` | TreeLength:5-4 | 129.653 | 532.644 | 28 | ✅ pass |
+| Tree | `testTargWilsonBaldingEdgeWeightsPath` | TreeImbalance:3-1 | 202.721 | 604.056 | 29 | ✅ pass |
+| Tree | `testIntervalRandomScaleOperator` | TreeLength:2-1 | 103.292 | 636.850 | 49 | ✅ pass |
+| Tree | `testDatedRangeSlideProdLaplace` | RootFirstChildHeight:4-3 | 69.984 | 252.048 | 31 | ✅ pass |
+| Tree | `testTargWilsonBaldingEdgeFreshWeights` | TreeImbalance:3-1 | 196.034 | 602.565 | 31 | ✅ pass |
+| Tree | `testIntervalScaleOperator` | TreeLength:5-4 | 242.756 | 771.988 | 26 | ✅ pass |
+| Tree | `testWeightedWideSqrtOperator` | TreeImbalance:3-1 | 324.360 | 555.867 | 1 | ✅ pass |
+| Tree | `testTargWilsonBaldingKeepAncestorsEdge` | RootFirstChildHeight:1-0 | 116.872 | 406.814 | 32 | ✅ pass |
+| Tree | `testRangeSlideProdLaplaceOperator` | RootFirstChildHeight:1-0 | 61.140 | 320.598 | 16 | ✅ pass |
+| Tree | `testTargWilsonBaldingEdgeConst` | TreeLength:3-2 | 118.048 | 404.866 | 29 | ✅ pass |
+| Tree | `testDatedTargWilsonBalding` | TreeLength:14-12 | 44.237 | 257.964 | 85 | ✅ pass |
+| Tree | `testRangeSlideSqrtOperator` | RootFirstChildHeight:1-0 | 65.348 | 223.008 | 42 | ✅ pass |
+| Tree | `testBactrianIntervalRandomScaleOperator` | TreeLength:4-3 | 135.501 | 554.376 | 17 | ✅ pass |
+| Tree | `testTargWilsonBaldingEdgeFullRecompute` | RootFirstChildHeight:1-0 | 45.278 | 336.395 | 30 | ✅ pass |
+| Tree | `testTargWilsonBaldingEdgeUniformNode` | TreeImbalance:3-1 | 223.785 | 661.751 | 29 | ✅ pass |
+| Tree | `testWilsonBalding` | TreeLength:5-4 | 81.901 | 385.273 | 25 | ✅ pass |
+| Tree | `testRangeSlideUniformOperator` | TreeImbalance:3-1 | 202.814 | 399.666 | 40 | ✅ pass |
+| Tree | `testUntargetedWideOperator` | TreeImbalance:3-1 | 101.000 | 894.790 | 1 | ✅ pass |
+| Tree | `testDatedHeightBasedRandomizer` | TreeImbalance:3-1 | 231.167 | 796.697 | 1 | ✅ pass |
+| Tree | `testTargWilsonBaldingFixedHeight` | TreeLength:4-3 | 87.528 | 321.814 | 25 | ✅ pass |
+| Tree | `testRangeSlideOperator` | TreeImbalance:3-1 | 342.267 | 395.184 | 43 | ✅ pass |
+| Tree | `testTargWilsonBalding` | RootFirstChildHeight:1-0 | 64.081 | 302.548 | 24 | ✅ pass |
+| Tree | `testTargWilsonBaldingEdgeUniformTarget` | TreeLength:6-5 | 115.644 | 499.297 | 31 | ✅ pass |
+| Co-scale | `testRangeSlideRatesEdge` | RootFirstChildHeight:1-0 | 74.176 | 210.524 | 98 | ✅ pass |
+| Co-scale | `testRangeSlideRatesSqrt` | TreeImbalance:3-1 | 115.376 | 394.592 | 98 | ✅ pass |
+| Co-scale | `testBactrianUpDownCoScaler` | TreeLength:5-4 | 239.671 | 766.944 | 136 | ✅ pass |
+| Co-scale | `testTargetedWilsonBaldingRatesSqrt` | RateLogSD:-0.9--0.6 | 32.076 | 142.056 | 82 | ✅ pass |
+| Co-scale | `testBranchRatesLengthCoScaler` | RateLogSD:-0.7--0.6 | 67.108 | 266.604 | 108 | ✅ pass |
+| Co-scale | `testUpDownCoScaler` | RootFirstChildHeight:1-0 | 120.578 | 500.755 | 199 | ✅ pass |
+| Co-scale | `testBranchRatesStdevCoScaler` | RootFirstChildHeight:1-0 | 115.461 | 481.007 | 329 | ✅ pass |
+| Co-scale | `testTargetedWilsonBaldingRatesLengthPath` | RateLogSD:-1.0--0.8 | 54.636 | 197.533 | 75 | ✅ pass |
+| Co-scale | `testRangeSlideRatesLength` | RootFirstChildHeight:1-0 | 99.630 | 249.366 | 107 | ✅ pass |
+| Co-scale | `testTargetedWilsonBaldingRatesEdgePath` | RateLogSD:-1.0--0.7 | 27.462 | 145.283 | 84 | ✅ pass |
+| Co-scale | `testWeightBasedNodeRandomizerRatesCoScaler` | RateLogSD:-1.2--1.0 | 66.714 | 269.344 | 57 | ✅ pass |
