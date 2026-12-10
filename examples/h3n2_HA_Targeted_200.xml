@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?><beast beautitemplate='Standard' beautistatus='' namespace="beast.core:beast.evolution.alignment:beast.evolution.tree.coalescent:beast.core.util:beast.evolution.nuc:beast.evolution.operators:beast.evolution.sitemodel:beast.evolution.substitutionmodel:beast.base.evolution.alignment:beast.pkgmgmt:beast.base.core:beast.base.inference:beast.base.evolution.tree.coalescent:beast.pkgmgmt:beast.base.core:beast.base.inference.util:beast.evolution.nuc:beast.base.evolution.operator:beast.base.inference.operator:beast.base.evolution.sitemodel:beast.base.evolution.substitutionmodel:beast.base.evolution.likelihood" required="BEAST.base v2.7.7" version="2.7">
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><beast beautitemplate='Standard' beautistatus='' namespace="beast.core:beast.evolution.alignment:beast.evolution.tree.coalescent:beast.core.util:beast.evolution.nuc:beast.evolution.operators:beast.evolution.sitemodel:beast.evolution.substitutionmodel:beast.base.evolution.alignment:beast.pkgmgmt:beast.base.core:beast.base.inference:beast.base.evolution.tree.coalescent:beast.pkgmgmt:beast.base.core:beast.base.inference.util:beast.evolution.nuc:beast.base.evolution.operator:beast.base.inference.operator:beast.base.evolution.sitemodel:beast.base.evolution.substitutionmodel:beast.base.evolution.likelihood" required="BEAST.base v2.8.0:feast v11.0.0:TargetedBeast v2.2.0" version="2.8">
 
     <data
 id="infB_HA"
@@ -406,25 +406,12 @@ name="alignment">
 
     </data>
 
-    <map name="Uniform" >beast.base.inference.distribution.Uniform</map>
-
-    <map name="Exponential" >beast.base.inference.distribution.Exponential</map>
-
-    <map name="LogNormal" >beast.base.inference.distribution.LogNormalDistributionModel</map>
-
-    <map name="Normal" >beast.base.inference.distribution.Normal</map>
-
-    <map name="Beta" >beast.base.inference.distribution.Beta</map>
-
-    <map name="Gamma" >beast.base.inference.distribution.Gamma</map>
-
-    <map name="LaplaceDistribution" >beast.base.inference.distribution.LaplaceDistribution</map>
-
-    <map name="prior" >beast.base.inference.distribution.Prior</map>
-
-    <map name="InverseGamma" >beast.base.inference.distribution.InverseGamma</map>
-
-    <map name="OneOnX" >beast.base.inference.distribution.OneOnX</map>
+    <map name="LogNormal" >beast.base.spec.inference.distribution.LogNormal</map>
+    <map name="Exponential" >beast.base.spec.inference.distribution.Exponential</map>
+    <map name="Dirichlet" >beast.base.spec.inference.distribution.Dirichlet</map>
+    <map name="TruncatedReal" >beast.base.spec.inference.distribution.TruncatedReal</map>
+    <map name="LogUniform" >beast.base.spec.inference.distribution.LogUniform</map>
+    <map name="NonNegativeUniform" >beast.base.spec.inference.distribution.NonNegativeUniform</map>
 
     <run id="mcmc" spec="MCMC" chainLength="4e+07">
         <state id="state" spec="State" storeEvery="5000">
@@ -436,109 +423,105 @@ name="alignment">
                 </trait>
                 <taxonset idref="TaxonSet.infB_HA"/>
             </tree>
-            <parameter id="clockRate.c:infB_HA" spec="parameter.RealParameter" upper="0.01" name="stateNode">0.001</parameter>
-            <parameter id="gammaShape.s:infB_HA" spec="parameter.RealParameter" lower="0.1" name="stateNode">1.0</parameter>
-            <parameter id="kappa.s:infB_HA" spec="parameter.RealParameter" lower="0.0" name="stateNode">2.0</parameter>
-            <parameter id="freqParameter.s:infB_HA" spec="parameter.RealParameter" dimension="4" lower="0.0" name="stateNode" upper="1.0">0.25</parameter>
-            <parameter id="popSize.t:infB_HA" spec="parameter.RealParameter" lower="0.0" name="stateNode">0.3</parameter>
+            <stateNode id="clockRate.c:infB_HA" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="PositiveReal" value="0.001"/>
+            <stateNode id="gammaShape.s:infB_HA" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="PositiveReal" value="1.0"/>
+            <stateNode id="kappa.s:infB_HA" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="PositiveReal" value="2.0"/>
+            <stateNode id="freqParameter.s:infB_HA" spec="beast.base.spec.inference.parameter.SimplexParam" dimension="4" domain="UnitInterval">0.25 0.25 0.25 0.25</stateNode>
+            <stateNode id="popSize.t:infB_HA" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="PositiveReal" value="0.3"/>
         </state>
 		<init spec='targetedbeast.init.ensureNoZeroEdgeLength' id='UPGMATree.t:XYZ26'
           initial="@Tree.t:infB_HA" clusterType='upgma' taxa='@infB_HA'/>
 
-        <!-- <init id="RandomTree.t:infB_HA" spec="RandomTree" estimate="false" initial="@Tree.t:infB_HA" taxa="@infB_HA">
-            <populationModel id="ConstantPopulation0.t:infB_HA" spec="ConstantPopulation">
-                <parameter id="randomPopSize.t:infB_HA" spec="parameter.RealParameter" name="popSize">1.0</parameter>
-            </populationModel>
-        </init> -->
         <distribution id="posterior" spec="CompoundDistribution">
             <distribution id="prior" spec="CompoundDistribution">
                 <distribution id="CoalescentConstant.t:infB_HA" spec="Coalescent">
-                    <populationModel id="ConstantPopulation.t:infB_HA" spec="ConstantPopulation" popSize="@popSize.t:infB_HA"/>
+                    <populationModel id="ConstantPopulation.t:infB_HA" spec="beast.base.spec.evolution.tree.coalescent.ConstantPopulation" popSize="@popSize.t:infB_HA"/>
                     <treeIntervals id="TreeIntervals.t:infB_HA" spec="targetedbeast.coalescent.RapidTreeIntervals" tree="@Tree.t:infB_HA"/>
                 </distribution>
-                <prior id="ClockPrior.c:infB_HA" name="distribution" x="@clockRate.c:infB_HA">
-                    <Uniform id="Uniform.0" name="distr" upper="Infinity"/>
-                </prior>
-                <prior id="FrequenciesPrior.s:infB_HA" name="distribution" x="@freqParameter.s:infB_HA">
-                    <distr id="Dirichlet.0" spec="distribution.Dirichlet">
-                        <parameter id="RealParameter.5" spec="parameter.RealParameter" dimension="4" estimate="false" name="alpha">4.0 4.0 4.0 4.0</parameter>
-                    </distr>
-                </prior>
-                <prior id="GammaShapePrior.s:infB_HA" name="distribution" x="@gammaShape.s:infB_HA">
-                    <Exponential id="Exponential.0" name="distr">
-                        <parameter id="RealParameter.0" spec="parameter.RealParameter" estimate="false" name="mean">1.0</parameter>
+                <!-- BEAST 2.7: improper uniform prior, with the parameter bounded above at 0.01 -->
+                <NonNegativeUniform id="ClockPrior.c:infB_HA" name="distribution" param="@clockRate.c:infB_HA">
+                    <upper spec="beast.base.spec.inference.parameter.RealScalarParam" domain="PositiveReal" estimate="false" value="0.01"/>
+                </NonNegativeUniform>
+                <Dirichlet id="FrequenciesPrior.s:infB_HA" name="distribution" param="@freqParameter.s:infB_HA">
+                    <alpha spec="beast.base.spec.inference.parameter.RealVectorParam" dimension="4" domain="PositiveReal" estimate="false">4.0 4.0 4.0 4.0</alpha>
+                </Dirichlet>
+                <!-- BEAST 2.7: exponential prior, with the parameter bounded below at 0.1 -->
+                <TruncatedReal id="GammaShapePrior.s:infB_HA" name="distribution" param="@gammaShape.s:infB_HA">
+                    <Exponential id="Exponential.0" name="distribution">
+                        <mean spec="beast.base.spec.inference.parameter.RealScalarParam" domain="PositiveReal" estimate="false" value="1.0"/>
                     </Exponential>
-                </prior>
-                <prior id="KappaPrior.s:infB_HA" name="distribution" x="@kappa.s:infB_HA">
-                    <LogNormal id="LogNormalDistributionModel.0" name="distr">
-                        <parameter id="RealParameter.3" spec="parameter.RealParameter" estimate="false" name="M">1.0</parameter>
-                        <parameter id="RealParameter.4" spec="parameter.RealParameter" estimate="false" name="S">1.25</parameter>
-                    </LogNormal>
-                </prior>
-                <prior id="PopSizePrior.t:infB_HA" name="distribution" x="@popSize.t:infB_HA">
-                    <OneOnX id="OneOnX.1" name="distr"/>
-                </prior>
+                    <lower spec="beast.base.spec.inference.parameter.RealScalarParam" domain="Real" estimate="false" value="0.1"/>
+                </TruncatedReal>
+                <LogNormal id="KappaPrior.s:infB_HA" name="distribution" param="@kappa.s:infB_HA">
+                    <M spec="beast.base.spec.inference.parameter.RealScalarParam" domain="Real" estimate="false" value="1.0"/>
+                    <S spec="beast.base.spec.inference.parameter.RealScalarParam" domain="PositiveReal" estimate="false" value="1.25"/>
+                </LogNormal>
+                <!-- BEAST 2.7: improper 1/x prior (OneOnX). The log-uniform has the same density up to a constant, on finite bounds -->
+                <LogUniform id="PopSizePrior.t:infB_HA" name="distribution" param="@popSize.t:infB_HA">
+                    <lower spec="beast.base.spec.inference.parameter.RealScalarParam" domain="PositiveReal" estimate="false" value="1.0E-10"/>
+                    <upper spec="beast.base.spec.inference.parameter.RealScalarParam" domain="PositiveReal" estimate="false" value="1.0E10"/>
+                </LogUniform>
                 <distribution id="consensusWeights" spec="targetedbeast.edgeweights.ConsensusWeights" tree="@Tree.t:infB_HA" maxWeight="10" minWeight="0.1">
 					<data spec="targetedbeast.alignment.ConsensusAlignment" data="@infB_HA"/>
 				</distribution>
 
             </distribution>
             <distribution id="likelihood" spec="CompoundDistribution" useThreads="true">
-                <distribution id="treeLikelihood.infB_HA" spec="ThreadedTreeLikelihood" data="@infB_HA" tree="@Tree.t:infB_HA">
-                    <siteModel id="SiteModel.s:infB_HA" spec="SiteModel" gammaCategoryCount="4" shape="@gammaShape.s:infB_HA">
-                        <parameter id="mutationRate.s:infB_HA" spec="parameter.RealParameter" estimate="false" lower="0.0" name="mutationRate">1.0</parameter>
-                        <parameter id="proportionInvariant.s:infB_HA" spec="parameter.RealParameter" estimate="false" lower="0.0" name="proportionInvariant" upper="1.0">0.0</parameter>
-                        <substModel id="hky.s:infB_HA" spec="HKY" kappa="@kappa.s:infB_HA">
-                            <frequencies id="estimatedFreqs.s:infB_HA" spec="Frequencies" frequencies="@freqParameter.s:infB_HA"/>
+                <distribution id="treeLikelihood.infB_HA" spec="beast.base.spec.evolution.likelihood.ThreadedTreeLikelihood" data="@infB_HA" tree="@Tree.t:infB_HA">
+                    <siteModel id="SiteModel.s:infB_HA" spec="beast.base.spec.evolution.sitemodel.SiteModel" gammaCategoryCount="4" shape="@gammaShape.s:infB_HA">
+                        <mutationRate id="mutationRate.s:infB_HA" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="PositiveReal" estimate="false" value="1.0"/>
+                        <proportionInvariant id="proportionInvariant.s:infB_HA" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="UnitInterval" estimate="false"/>
+                        <substModel id="hky.s:infB_HA" spec="beast.base.spec.evolution.substitutionmodel.HKY" kappa="@kappa.s:infB_HA">
+                            <frequencies id="estimatedFreqs.s:infB_HA" spec="beast.base.spec.evolution.substitutionmodel.Frequencies" frequencies="@freqParameter.s:infB_HA"/>
                         </substModel>
                     </siteModel>
-                    <branchRateModel id="StrictClock.c:infB_HA" spec="beast.base.evolution.branchratemodel.StrictClockModel" clock.rate="@clockRate.c:infB_HA"/>
+                    <branchRateModel id="StrictClock.c:infB_HA" spec="beast.base.spec.evolution.branchratemodel.StrictClockModel" clock.rate="@clockRate.c:infB_HA"/>
                 </distribution>
             </distribution>
         </distribution>
-        <operator id="StrictClockRateScaler.c:infB_HA" spec="AdaptableOperatorSampler" weight="0.1">
+        <operator id="StrictClockRateScaler.c:infB_HA" spec="beast.base.spec.evolution.operator.AdaptableOperatorSampler" weight="0.1">
             <parameter idref="clockRate.c:infB_HA"/>
-            <operator id="AVMNOperator.infB_HA" spec="kernel.AdaptableVarianceMultivariateNormalOperator" allowNonsense="true" beta="0.05" burnin="400" initial="800" weight="0.1">
-                <transformations id="AVMNSumTransform.infB_HA" spec="operator.kernel.Transform$LogConstrainedSumTransform">
+            <operator id="AVMNOperator.infB_HA" spec="beast.base.spec.evolution.operator.AdaptableVarianceMultivariateNormalOperator" allowNonsense="true" beta="0.05" burnin="400" initial="800" weight="0.1">
+                <transformations id="AVMNSumTransform.infB_HA" spec="beast.base.spec.inference.operator.Transform$LogConstrainedSumTransform">
                     <f idref="freqParameter.s:infB_HA"/>
                 </transformations>
-                <transformations id="AVMNLogTransform.infB_HA" spec="operator.kernel.Transform$LogTransform">
+                <transformations id="AVMNLogTransform.infB_HA" spec="beast.base.spec.inference.operator.Transform$LogTransform">
                     <f idref="clockRate.c:infB_HA"/>
                     <f idref="gammaShape.s:infB_HA"/>
                     <f idref="kappa.s:infB_HA"/>
                 </transformations>
-                <transformations id="AVMNNoTransform.infB_HA" spec="operator.kernel.Transform$NoTransform">
+                <transformations id="AVMNNoTransform.infB_HA" spec="beast.base.spec.inference.operator.Transform$NoTransform">
                     <!-- <f idref="Tree.t:infB_HA"/> -->
                 </transformations>
             </operator>
-            <operator id="StrictClockRateScalerX.c:infB_HA" spec="kernel.BactrianScaleOperator" parameter="@clockRate.c:infB_HA" upper="10.0" weight="3.0"/>
+            <operator id="StrictClockRateScalerX.c:infB_HA" spec="beast.base.spec.inference.operator.ScaleOperator" parameter="@clockRate.c:infB_HA" upper="10.0" weight="3.0"/>
         </operator>
 
-        <!-- <operator id="strictClockUpDownOperator.c:infB_HA" spec="AdaptableOperatorSampler" weight="1.5">
+        <!-- <operator id="strictClockUpDownOperator.c:infB_HA" spec="beast.base.spec.evolution.operator.AdaptableOperatorSampler" weight="1.5">
             <parameter idref="clockRate.c:infB_HA"/>
             <tree idref="Tree.t:infB_HA"/>
             <operator idref="AVMNOperator.infB_HA"/>
-            <operator id="strictClockUpDownOperatorX.c:infB_HA" spec="operator.kernel.BactrianUpDownOperator" scaleFactor="0.75" weight="3.0">
+            <operator id="strictClockUpDownOperatorX.c:infB_HA" spec="beast.base.spec.evolution.operator.UpDownOperator" scaleFactor="0.75" weight="3.0">
                 <up idref="clockRate.c:infB_HA"/>
                 <down idref="Tree.t:infB_HA"/>
             </operator>
         </operator> -->
 
 
-        <operator id="gammaShapeScaler.s:infB_HA" spec="AdaptableOperatorSampler" weight="0.25">
+        <operator id="gammaShapeScaler.s:infB_HA" spec="beast.base.spec.evolution.operator.AdaptableOperatorSampler" weight="0.25">
             <parameter idref="gammaShape.s:infB_HA"/>
             <operator idref="AVMNOperator.infB_HA"/>
-            <operator id="gammaShapeScalerX.s:infB_HA" spec="kernel.BactrianScaleOperator" parameter="@gammaShape.s:infB_HA" scaleFactor="0.5" upper="10.0" weight="0.1"/>
+            <operator id="gammaShapeScalerX.s:infB_HA" spec="beast.base.spec.inference.operator.ScaleOperator" parameter="@gammaShape.s:infB_HA" scaleFactor="0.5" upper="10.0" weight="0.1"/>
         </operator>
-        <operator id="KappaScaler.s:infB_HA" spec="AdaptableOperatorSampler" weight="0.25">
+        <operator id="KappaScaler.s:infB_HA" spec="beast.base.spec.evolution.operator.AdaptableOperatorSampler" weight="0.25">
             <parameter idref="kappa.s:infB_HA"/>
             <operator idref="AVMNOperator.infB_HA"/>
-            <operator id="KappaScalerX.s:infB_HA" spec="kernel.BactrianScaleOperator" parameter="@kappa.s:infB_HA" scaleFactor="0.1" upper="10.0" weight="0.1"/>
+            <operator id="KappaScalerX.s:infB_HA" spec="beast.base.spec.inference.operator.ScaleOperator" parameter="@kappa.s:infB_HA" scaleFactor="0.1" upper="10.0" weight="0.1"/>
         </operator>
-        <operator id="FrequenciesExchanger.s:infB_HA" spec="AdaptableOperatorSampler" weight="0.25">
+        <operator id="FrequenciesExchanger.s:infB_HA" spec="beast.base.spec.evolution.operator.AdaptableOperatorSampler" weight="0.25">
             <parameter idref="freqParameter.s:infB_HA"/>
             <operator idref="AVMNOperator.infB_HA"/>
-            <operator id="FrequenciesExchangerX.s:infB_HA" spec="operator.kernel.BactrianDeltaExchangeOperator" delta="0.01" weight="0.1">
+            <operator id="FrequenciesExchangerX.s:infB_HA" spec="beast.base.spec.inference.operator.DeltaExchangeOperator" delta="0.01" weight="0.1">
                 <parameter idref="freqParameter.s:infB_HA"/>
             </operator>
         </operator>
@@ -578,7 +561,7 @@ name="alignment">
             <log idref="prior"/>
         </logger>
         <logger id="treelog.t:infB_HA" spec="Logger" fileName="$(filebase).trees" logEvery="500" mode="tree">
-            <log id="TreeWithMetaDataLogger.t:infB_HA" spec="beast.base.evolution.TreeWithMetaDataLogger" tree="@Tree.t:infB_HA"/>
+            <log id="TreeWithMetaDataLogger.t:infB_HA" spec="beast.base.spec.evolution.TreeWithMetaDataLogger" tree="@Tree.t:infB_HA"/>
         </logger>
         <operatorschedule id="OperatorSchedule" spec="OperatorSchedule"/>
     </run>
