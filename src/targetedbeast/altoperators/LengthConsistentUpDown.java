@@ -75,16 +75,16 @@ public class LengthConsistentUpDown extends KernelOperator {
         if (elementWiseInput.get()) {
             int size = 0;
             for (StateNode up : upInput.get()) {
-                if (size == 0) size = up.getDimension();
-                if (size > 0 && up.getDimension() != size) {
+                if (size == 0) size = ((beast.base.core.Function) up).getDimension();
+                if (size > 0 && ((beast.base.core.Function) up).getDimension() != size) {
                     throw new RuntimeException("elementWise=true but parameters of differing lengths!");
                 }
                 goingUp += 1;
             }
 
             for (StateNode down : downInput.get()) {
-                if (size == 0) size = down.getDimension();
-                if (size > 0 && down.getDimension() != size) {
+                if (size == 0) size = ((beast.base.core.Function) down).getDimension();
+                if (size > 0 && ((beast.base.core.Function) down).getDimension() != size) {
                     throw new RuntimeException("elementWise=true but parameters of differing lengths!");
                 }
                 goingDown += 1;
@@ -123,7 +123,7 @@ public class LengthConsistentUpDown extends KernelOperator {
 						}
 						goingUp += val;
 					} else {
-						goingUp += up.scale(scale);
+						goingUp += ((beast.base.inference.Scalable) up).scale(scale);
 					}
                 }
                 // separated this into second loop because the outsideBounds might return true transiently with
@@ -146,7 +146,7 @@ public class LengthConsistentUpDown extends KernelOperator {
 						goingDown += val;
 						System.out.println(down);
 					} else {
-						goingUp += down.scale(1.0 / scale);
+						goingUp += ((beast.base.inference.Scalable) down).scale(1.0 / scale);
 					}
 
                 }
