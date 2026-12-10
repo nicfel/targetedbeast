@@ -3,8 +3,7 @@ open module targetedbeast {
     requires beast.base;
     requires static beast.fx;
     requires static java.desktop;
-    requires colt;
-    requires commons.math3;
+    requires org.apache.commons.math4.legacy;
 
     exports targetedbeast.alignment;
     exports targetedbeast.altoperators;
