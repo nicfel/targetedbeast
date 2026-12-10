@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.BeforeEach;
 
-import beast.base.evolution.speciation.YuleModel;
+import beast.base.spec.evolution.speciation.YuleModel;
 import beast.base.evolution.tree.Tree;
 import beast.base.evolution.tree.TreeUtils;
 import beast.base.evolution.operator.TreeOperator;
@@ -18,10 +18,13 @@ import beast.base.evolution.alignment.TaxonSet;
 import beast.base.inference.CompoundDistribution;
 import beast.base.inference.DirectSimulator;
 import beast.base.inference.Distribution;
-import beast.base.inference.distribution.Gamma;
-import beast.base.inference.distribution.LogNormalDistributionModel;
-import beast.base.inference.distribution.Prior;
-import beast.base.inference.parameter.RealParameter;
+import beast.base.spec.inference.distribution.Gamma;
+import beast.base.spec.inference.distribution.LogNormal;
+import beast.base.spec.inference.distribution.IID;
+import beast.base.spec.domain.PositiveReal;
+import beast.base.spec.domain.Real;
+import beast.base.spec.inference.parameter.RealScalarParam;
+import beast.base.spec.inference.parameter.RealVectorParam;
 
 import targetedbeast.util.Counter;
 import targetedbeast.util.DefaultHashMap;
@@ -109,19 +112,16 @@ public class CoScalerDetailedBalanceTest {
     @Test
     public void testUpDownCoScaler() throws Exception {
         // Co-scaled parameter with its own prior: log(down) ~ N(0, 1).
-        RealParameter down = new RealParameter();
-        down.initByName("value", "1.0", "lower", 0.0);
+        RealScalarParam<PositiveReal> down = new RealScalarParam<>(1.0, PositiveReal.INSTANCE);
 
-        LogNormalDistributionModel downDist = new LogNormalDistributionModel();
-        downDist.initByName("M", "0.0", "S", "1.0", "meanInRealSpace", false);
-        Prior downPrior = new Prior();
-        downPrior.initByName("x", down, "distr", downDist);
+        LogNormal downPrior = new LogNormal();
+        downPrior.initByName("param", down, "M", real(0.0), "S", positive(1.0), "meanInRealSpace", false);
 
         // Joint target: Yule(tree) x LogNormal(down). DirectSimulator draws both each iteration.
         Tree tree = new Tree();
         tree.initByName("taxonset", getTaxonSet(NUM_TAXA));
         YuleModel yule = new YuleModel();
-        yule.initByName("tree", tree, "birthDiffRate", "" + BIRTH_DIFF_RATE);
+        yule.initByName("tree", tree, "birthDiffRate", positive(BIRTH_DIFF_RATE));
 
         CompoundDistribution prior = new CompoundDistribution();
         prior.initByName("distribution", yule, "distribution", downPrior);
@@ -136,7 +136,7 @@ public class CoScalerDetailedBalanceTest {
         // multiplicatively, so bucket it on log(down) (additive shifts).
         Map<String, StateGroupMapper> stateGroupers = new LinkedHashMap<>();
         addTreeBuckets(stateGroupers, tree);
-        stateGroupers.put("Down",       () -> String.format("%.1f", Math.log(down.getValue())));
+        stateGroupers.put("Down",       () -> String.format("%.1f", Math.log(down.get())));
 
         testDetailedBalance(prior, simulator, operator, stateGroupers);
     }
@@ -144,17 +144,14 @@ public class CoScalerDetailedBalanceTest {
     @Test
     public void testBactrianUpDownCoScaler() throws Exception {
         // Same up/down co-scaling as testUpDownCoScaler but for the Bactrian-kernel interval scaler.
-        RealParameter down = new RealParameter();
-        down.initByName("value", "1.0", "lower", 0.0);
-        LogNormalDistributionModel downDist = new LogNormalDistributionModel();
-        downDist.initByName("M", "0.0", "S", "1.0", "meanInRealSpace", false);
-        Prior downPrior = new Prior();
-        downPrior.initByName("x", down, "distr", downDist);
+        RealScalarParam<PositiveReal> down = new RealScalarParam<>(1.0, PositiveReal.INSTANCE);
+        LogNormal downPrior = new LogNormal();
+        downPrior.initByName("param", down, "M", real(0.0), "S", positive(1.0), "meanInRealSpace", false);
 
         Tree tree = new Tree();
         tree.initByName("taxonset", getTaxonSet(NUM_TAXA));
         YuleModel yule = new YuleModel();
-        yule.initByName("tree", tree, "birthDiffRate", "" + BIRTH_DIFF_RATE);
+        yule.initByName("tree", tree, "birthDiffRate", positive(BIRTH_DIFF_RATE));
         CompoundDistribution prior = new CompoundDistribution();
         prior.initByName("distribution", yule, "distribution", downPrior);
         DirectSimulator simulator = new DirectSimulator();
@@ -165,7 +162,7 @@ public class CoScalerDetailedBalanceTest {
 
         Map<String, StateGroupMapper> stateGroupers = new LinkedHashMap<>();
         addTreeBuckets(stateGroupers, tree);
-        stateGroupers.put("Down",       () -> String.format("%.1f", Math.log(down.getValue())));
+        stateGroupers.put("Down",       () -> String.format("%.1f", Math.log(down.get())));
 
         testDetailedBalance(prior, simulator, operator, stateGroupers);
     }
@@ -174,17 +171,15 @@ public class CoScalerDetailedBalanceTest {
     public void testWeightBasedNodeRandomizerRatesCoScaler() throws Exception {
         // WeightBasedNodeRandomizer with rate co-scaling, against Yule x LogNormal(rates | fixed S).
         int dim = 2 * NUM_TAXA - 2;
-        RealParameter rates = new RealParameter();
-        rates.initByName("value", "1.0", "dimension", dim, "lower", 0.0);
-        LogNormalDistributionModel ratesDist = new LogNormalDistributionModel();
-        ratesDist.initByName("M", "0.0", "S", "0.5", "meanInRealSpace", false);
-        Prior ratesPrior = new Prior();
-        ratesPrior.initByName("x", rates, "distr", ratesDist);
+        RealVectorParam<PositiveReal> rates = new RealVectorParam<>(filled(dim, 1.0), PositiveReal.INSTANCE);
+        LogNormal ratesDist = new LogNormal();
+        ratesDist.initByName("M", real(0.0), "S", positive(0.5), "meanInRealSpace", false);
+        IID ratesPrior = new IID(rates, ratesDist);
 
         Tree tree = new Tree();
         tree.initByName("taxonset", getTaxonSet(NUM_TAXA));
         YuleModel yule = new YuleModel();
-        yule.initByName("tree", tree, "birthDiffRate", "" + BIRTH_DIFF_RATE);
+        yule.initByName("tree", tree, "birthDiffRate", positive(BIRTH_DIFF_RATE));
         CompoundDistribution prior = new CompoundDistribution();
         prior.initByName("distribution", yule, "distribution", ratesPrior);
         DirectSimulator simulator = new DirectSimulator();
@@ -214,18 +209,16 @@ public class CoScalerDetailedBalanceTest {
         // oldLength/newLength so that r_e * L_e stays constant (likelihood-invariant). Here it is tested
         // against the joint prior Yule(tree) x LogNormal(rates | fixed S).
         int dim = 2 * NUM_TAXA - 2;   // one rate per non-root node; assumes root is the highest node
-        RealParameter rates = new RealParameter();
-        rates.initByName("value", "1.0", "dimension", dim, "lower", 0.0);
+        RealVectorParam<PositiveReal> rates = new RealVectorParam<>(filled(dim, 1.0), PositiveReal.INSTANCE);
 
-        LogNormalDistributionModel ratesDist = new LogNormalDistributionModel();
-        ratesDist.initByName("M", "0.0", "S", "0.5", "meanInRealSpace", false);   // fixed S
-        Prior ratesPrior = new Prior();
-        ratesPrior.initByName("x", rates, "distr", ratesDist);
+        LogNormal ratesDist = new LogNormal();
+        ratesDist.initByName("M", real(0.0), "S", positive(0.5), "meanInRealSpace", false);   // fixed S
+        IID ratesPrior = new IID(rates, ratesDist);
 
         Tree tree = new Tree();
         tree.initByName("taxonset", getTaxonSet(NUM_TAXA));
         YuleModel yule = new YuleModel();
-        yule.initByName("tree", tree, "birthDiffRate", "" + BIRTH_DIFF_RATE);
+        yule.initByName("tree", tree, "birthDiffRate", positive(BIRTH_DIFF_RATE));
 
         CompoundDistribution prior = new CompoundDistribution();
         prior.initByName("distribution", yule, "distribution", ratesPrior);
@@ -248,25 +241,20 @@ public class CoScalerDetailedBalanceTest {
     @Test
     public void testBranchRatesStdevCoScaler() throws Exception {
         // Variance move: the hyperparameter stdev has its own prior and log(rate) ~ N(0, stdev).
-        RealParameter stdev = new RealParameter();
-        stdev.initByName("value", "0.5", "lower", 0.0);
-        Gamma stdevDist = new Gamma();
-        stdevDist.initByName("alpha", "2.0", "beta", "0.5");   // shape/scale, mean = 1
-        Prior stdevPrior = new Prior();
-        stdevPrior.initByName("x", stdev, "distr", stdevDist);
+        RealScalarParam<PositiveReal> stdev = new RealScalarParam<>(0.5, PositiveReal.INSTANCE);
+        Gamma stdevPrior = new Gamma();   // shape/scale, mean = 1
+        stdevPrior.initByName("param", stdev, "alpha", positive(2.0), "theta", positive(0.5));
 
         int dim = 2 * NUM_TAXA - 2;   // one rate per non-root node; assumes root is the highest node
-        RealParameter rates = new RealParameter();
-        rates.initByName("value", "1.0", "dimension", dim, "lower", 0.0);
-        LogNormalDistributionModel ratesDist = new LogNormalDistributionModel();
-        ratesDist.initByName("M", "0.0", "S", stdev, "meanInRealSpace", false);   // S references stdev
-        Prior ratesPrior = new Prior();
-        ratesPrior.initByName("x", rates, "distr", ratesDist);
+        RealVectorParam<PositiveReal> rates = new RealVectorParam<>(filled(dim, 1.0), PositiveReal.INSTANCE);
+        LogNormal ratesDist = new LogNormal();
+        ratesDist.initByName("M", real(0.0), "S", stdev, "meanInRealSpace", false);   // S references stdev
+        IID ratesPrior = new IID(rates, ratesDist);
 
         Tree tree = new Tree();
         tree.initByName("taxonset", getTaxonSet(NUM_TAXA));
         YuleModel yule = new YuleModel();
-        yule.initByName("tree", tree, "birthDiffRate", "" + BIRTH_DIFF_RATE);
+        yule.initByName("tree", tree, "birthDiffRate", positive(BIRTH_DIFF_RATE));
 
         // Joint target: DirectSimulator draws stdev ~ Gamma, then rates ~ LogNormal(stdev), then tree.
         CompoundDistribution prior = new CompoundDistribution();
@@ -284,7 +272,7 @@ public class CoScalerDetailedBalanceTest {
 
         Map<String, StateGroupMapper> stateGroupers = new LinkedHashMap<>();
         addTreeBuckets(stateGroupers, tree);
-        stateGroupers.put("Rate0",      () -> String.format("%.1f", Math.log(rates.getValue(0))));
+        stateGroupers.put("Rate0",      () -> String.format("%.1f", Math.log(rates.get(0))));
 
         testDetailedBalance(prior, simulator, operator, stateGroupers);
     }
@@ -308,17 +296,15 @@ public class CoScalerDetailedBalanceTest {
         // joint target: Yule(tree) x LogNormal(rates | fixed S). The moved-stem rate co-scaling
         // Jacobian is only balanced if rates are part of the sampled target.
         int dim = 2 * NUM_TAXA - 2;   // one rate per non-root node (assumes root = highest-numbered node)
-        RealParameter rates = new RealParameter();
-        rates.initByName("value", "1.0", "dimension", dim, "lower", 0.0);
-        LogNormalDistributionModel ratesDist = new LogNormalDistributionModel();
-        ratesDist.initByName("M", "0.0", "S", "0.5", "meanInRealSpace", false);
-        Prior ratesPrior = new Prior();
-        ratesPrior.initByName("x", rates, "distr", ratesDist);
+        RealVectorParam<PositiveReal> rates = new RealVectorParam<>(filled(dim, 1.0), PositiveReal.INSTANCE);
+        LogNormal ratesDist = new LogNormal();
+        ratesDist.initByName("M", real(0.0), "S", positive(0.5), "meanInRealSpace", false);
+        IID ratesPrior = new IID(rates, ratesDist);
 
         Tree tree = new Tree();
         tree.initByName("taxonset", getTaxonSet(NUM_TAXA));
         YuleModel yule = new YuleModel();
-        yule.initByName("tree", tree, "birthDiffRate", "" + BIRTH_DIFF_RATE);
+        yule.initByName("tree", tree, "birthDiffRate", positive(BIRTH_DIFF_RATE));
 
         CompoundDistribution prior = new CompoundDistribution();
         prior.initByName("distribution", yule, "distribution", ratesPrior);
@@ -364,17 +350,15 @@ public class CoScalerDetailedBalanceTest {
         // joint target: Yule(tree) x LogNormal(rates | fixed S). RangeSlide co-scales every edge whose
         // length changes, so the co-scaling Jacobian only balances if rates are part of the target.
         int dim = 2 * NUM_TAXA - 2;
-        RealParameter rates = new RealParameter();
-        rates.initByName("value", "1.0", "dimension", dim, "lower", 0.0);
-        LogNormalDistributionModel ratesDist = new LogNormalDistributionModel();
-        ratesDist.initByName("M", "0.0", "S", "0.5", "meanInRealSpace", false);
-        Prior ratesPrior = new Prior();
-        ratesPrior.initByName("x", rates, "distr", ratesDist);
+        RealVectorParam<PositiveReal> rates = new RealVectorParam<>(filled(dim, 1.0), PositiveReal.INSTANCE);
+        LogNormal ratesDist = new LogNormal();
+        ratesDist.initByName("M", real(0.0), "S", positive(0.5), "meanInRealSpace", false);
+        IID ratesPrior = new IID(rates, ratesDist);
 
         Tree tree = new Tree();
         tree.initByName("taxonset", getTaxonSet(NUM_TAXA));
         YuleModel yule = new YuleModel();
-        yule.initByName("tree", tree, "birthDiffRate", "" + BIRTH_DIFF_RATE);
+        yule.initByName("tree", tree, "birthDiffRate", positive(BIRTH_DIFF_RATE));
 
         CompoundDistribution prior = new CompoundDistribution();
         prior.initByName("distribution", yule, "distribution", ratesPrior);
@@ -544,14 +528,28 @@ public class CoScalerDetailedBalanceTest {
     }
 
     /** Population standard deviation of the log branch rates (the quantity the variance move scales). */
-    static double sdLogRates(RealParameter rates) {
-        int d = rates.getDimension();
+    static RealScalarParam<PositiveReal> positive(double value) {
+        return new RealScalarParam<>(value, PositiveReal.INSTANCE);
+    }
+
+    static RealScalarParam<Real> real(double value) {
+        return new RealScalarParam<>(value, Real.INSTANCE);
+    }
+
+    static double[] filled(int n, double value) {
+        double[] values = new double[n];
+        java.util.Arrays.fill(values, value);
+        return values;
+    }
+
+    static double sdLogRates(RealVectorParam<?> rates) {
+        int d = rates.size();
         double m = 0;
-        for (int i = 0; i < d; i++) m += Math.log(rates.getValue(i));
+        for (int i = 0; i < d; i++) m += Math.log(rates.get(i));
         m /= d;
         double v = 0;
         for (int i = 0; i < d; i++) {
-            double x = Math.log(rates.getValue(i)) - m;
+            double x = Math.log(rates.get(i)) - m;
             v += x * x;
         }
         return Math.sqrt(v / d);

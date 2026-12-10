@@ -26,9 +26,9 @@ import beast.base.evolution.alignment.Sequence;
 import beast.base.evolution.alignment.Taxon;
 import beast.base.evolution.alignment.TaxonSet;
 import beast.base.evolution.operator.TreeOperator;
-import beast.base.evolution.sitemodel.SiteModel;
-import beast.base.evolution.speciation.YuleModel;
-import beast.base.evolution.substitutionmodel.JukesCantor;
+import beast.base.spec.evolution.sitemodel.SiteModel;
+import beast.base.spec.evolution.speciation.YuleModel;
+import beast.base.spec.evolution.substitutionmodel.JukesCantor;
 import beast.base.evolution.tree.Node;
 import beast.base.evolution.tree.TraitSet;
 import beast.base.evolution.tree.Tree;
@@ -554,7 +554,7 @@ public class DetailedBalanceTest {
         YuleModel treePrior = new YuleModel();
         treePrior.initByName(
                 "tree", tree,
-                "birthDiffRate", "" + BIRTH_DIFF_RATE
+                "birthDiffRate", new beast.base.spec.inference.parameter.RealScalarParam<>(BIRTH_DIFF_RATE, beast.base.spec.domain.PositiveReal.INSTANCE)
         );
         return treePrior;
     }

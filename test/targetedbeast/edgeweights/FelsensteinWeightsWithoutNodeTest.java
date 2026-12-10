@@ -11,12 +11,12 @@ import org.junit.jupiter.api.Assertions;
 import beast.base.evolution.alignment.Alignment;
 import beast.base.evolution.alignment.Taxon;
 import beast.base.evolution.alignment.TaxonSet;
-import beast.base.evolution.sitemodel.SiteModel;
-import beast.base.evolution.substitutionmodel.JukesCantor;
+import beast.base.spec.evolution.sitemodel.SiteModel;
+import beast.base.spec.evolution.substitutionmodel.JukesCantor;
 import beast.base.evolution.tree.Node;
 import beast.base.evolution.tree.Tree;
 import beast.base.inference.DirectSimulator;
-import beast.base.evolution.speciation.YuleModel;
+import beast.base.spec.evolution.speciation.YuleModel;
 import targetedbeast.DetailedBalanceTest;
 import targetedbeast.likelihood.SlowTreeLikelihood;
 import targetedbeast.util.LinearAlgebra;
@@ -49,7 +49,7 @@ public class FelsensteinWeightsWithoutNodeTest {
 
         // Simulate a tree from a Yule prior
         YuleModel yulePrior = new YuleModel();
-        yulePrior.initByName("tree", tree, "birthDiffRate", "2.0");
+        yulePrior.initByName("tree", tree, "birthDiffRate", new beast.base.spec.inference.parameter.RealScalarParam<>(2.0, beast.base.spec.domain.PositiveReal.INSTANCE));
         DirectSimulator simulator = new DirectSimulator();
         simulator.initByName("distribution", yulePrior, "nSamples", 1);
         simulator.run();
@@ -266,7 +266,7 @@ public class FelsensteinWeightsWithoutNodeTest {
 
         // Simulate a tree from a Yule prior
         YuleModel yulePrior = new YuleModel();
-        yulePrior.initByName("tree", tree, "birthDiffRate", "2.0");
+        yulePrior.initByName("tree", tree, "birthDiffRate", new beast.base.spec.inference.parameter.RealScalarParam<>(2.0, beast.base.spec.domain.PositiveReal.INSTANCE));
         DirectSimulator simulator = new DirectSimulator();
         simulator.initByName("distribution", yulePrior, "nSamples", 1);
         simulator.run();

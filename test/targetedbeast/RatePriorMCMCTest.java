@@ -4,6 +4,16 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
+import beast.base.evolution.operator.kernel.BactrianSubtreeSlide;
+import beast.base.spec.domain.PositiveReal;
+import beast.base.spec.evolution.operator.ScaleTreeOperator;
+import beast.base.spec.evolution.speciation.YuleModel;
+import beast.base.spec.inference.distribution.Exponential;
+import beast.base.spec.inference.distribution.IID;
+import beast.base.spec.inference.distribution.LogNormal;
+import beast.base.spec.inference.operator.ScaleOperator;
+import beast.base.spec.inference.parameter.RealScalarParam;
+import beast.base.spec.inference.parameter.RealVectorParam;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assertions;
 
@@ -12,9 +22,6 @@ import beast.base.evolution.alignment.Sequence;
 import beast.base.evolution.alignment.Taxon;
 import beast.base.evolution.alignment.TaxonSet;
 import beast.base.evolution.operator.Exchange;
-import beast.base.evolution.operator.ScaleOperator;
-import beast.base.evolution.operator.SubtreeSlide;
-import beast.base.evolution.speciation.YuleModel;
 import beast.base.evolution.tree.Tree;
 import beast.base.evolution.tree.TreeStatLogger;
 import beast.base.evolution.tree.TreeUtils;
@@ -24,10 +31,6 @@ import beast.base.inference.Logger;
 import beast.base.inference.MCMC;
 import beast.base.inference.Operator;
 import beast.base.inference.State;
-import beast.base.inference.distribution.Exponential;
-import beast.base.inference.distribution.LogNormalDistributionModel;
-import beast.base.inference.distribution.Prior;
-import beast.base.inference.parameter.RealParameter;
 
 import targetedbeast.alignment.ConsensusAlignment;
 import targetedbeast.edgeweights.ConsensusWeights;
@@ -84,7 +87,7 @@ public class RatePriorMCMCTest {
     static double[] cachedBaseline = null;
 
     static class Model {
-        Tree tree; RealParameter rates, stdev, mean; CompoundDistribution posterior; ConsensusWeights ew;
+        Tree tree; RealVectorParam<PositiveReal> rates; RealScalarParam<PositiveReal> stdev, mean; CompoundDistribution posterior; ConsensusWeights ew;
     }
 
     TaxonSet taxonSet() {
@@ -154,33 +157,27 @@ public class RatePriorMCMCTest {
         m.tree = new Tree();
         m.tree.initByName("taxonset", taxonSet());
         m.tree.setID("tree");
-        m.rates = new RealParameter();
-        m.rates.initByName("value", "1.0", "dimension", 2 * NUM_TAXA - 1, "lower", "0.0");
+        double[] ones = new double[2 * NUM_TAXA - 1];
+        java.util.Arrays.fill(ones, 1.0);
+        m.rates = new RealVectorParam<>(ones, PositiveReal.INSTANCE);
         m.rates.setID("rate");
-        m.stdev = new RealParameter();
-        m.stdev.initByName("value", "0.5", "lower", "0.0");
+        m.stdev = new RealScalarParam<>(0.5, PositiveReal.INSTANCE);
         m.stdev.setID("ucldStdev");
-        m.mean = new RealParameter();
-        m.mean.initByName("value", "1.0", "lower", "0.0");
+        m.mean = new RealScalarParam<>(1.0, PositiveReal.INSTANCE);
         m.mean.setID("ucldMean");
         m.ew = consensusWeights(m.tree, richAlignment());
 
         // rate prior: LogNormal with real-space mean = ucldMean (a sampled hyper-parameter, so the
         // scale-all up/down move that co-scales the mean rate has something to move and be tested on).
-        LogNormalDistributionModel rateDistr = new LogNormalDistributionModel();
+        LogNormal rateDistr = new LogNormal();
         rateDistr.initByName("S", m.stdev, "M", m.mean, "meanInRealSpace", true);
-        Prior ratesPrior = new Prior();
-        ratesPrior.initByName("x", m.rates, "distr", rateDistr);
-        Exponential stdevDistr = new Exponential();
-        stdevDistr.initByName("mean", "1.0");
-        Prior stdevPrior = new Prior();
-        stdevPrior.initByName("x", m.stdev, "distr", stdevDistr);
-        Exponential meanDistr = new Exponential();
-        meanDistr.initByName("mean", "1.0");
-        Prior meanPrior = new Prior();
-        meanPrior.initByName("x", m.mean, "distr", meanDistr);
+        IID ratesPrior = new IID(m.rates, rateDistr);
+        Exponential stdevPrior = new Exponential();
+        stdevPrior.initByName("param", m.stdev, "mean", new RealScalarParam<>(1.0, PositiveReal.INSTANCE));
+        Exponential meanPrior = new Exponential();
+        meanPrior.initByName("param", m.mean, "mean", new RealScalarParam<>(1.0, PositiveReal.INSTANCE));
         YuleModel treePrior = new YuleModel();
-        treePrior.initByName("tree", m.tree, "birthDiffRate", "" + BIRTH_DIFF_RATE);
+        treePrior.initByName("tree", m.tree, "birthDiffRate", new RealScalarParam<>(BIRTH_DIFF_RATE, PositiveReal.INSTANCE));
 
         m.posterior = new CompoundDistribution();
         m.posterior.initByName("distribution", treePrior, "distribution", ratesPrior,
@@ -292,8 +289,8 @@ public class RatePriorMCMCTest {
 
     double stat(Model m, String name) {
         switch (name) {
-            case "ucldStdev": return m.stdev.getValue();
-            case "ucldMean": return m.mean.getValue();
+            case "ucldStdev": return m.stdev.get();
+            case "ucldMean": return m.mean.get();
             case "tree.height": return m.tree.getRoot().getHeight();
             case "tree.treeLength": return TreeUtils.getTreeLength(m.tree, m.tree.getRoot());
             case "tree.imbalance": {
@@ -350,11 +347,11 @@ public class RatePriorMCMCTest {
         ratesScaler.initByName("parameter", m.rates, "scaleFactor", 0.75, "weight", 3.0);
         ScaleOperator meanScaler = new ScaleOperator();
         meanScaler.initByName("parameter", m.mean, "scaleFactor", 0.75, "weight", 3.0);
-        SubtreeSlide subtreeSlide = new SubtreeSlide();
+        BactrianSubtreeSlide subtreeSlide = new BactrianSubtreeSlide();
         subtreeSlide.initByName("tree", m.tree, "weight", 5.0);
         Exchange narrow = new Exchange();
         narrow.initByName("tree", m.tree, "isNarrow", true, "weight", 3.0);
-        ScaleOperator treeScaler = new ScaleOperator();
+        ScaleTreeOperator treeScaler = new ScaleTreeOperator();
         treeScaler.initByName("tree", m.tree, "scaleFactor", 0.8, "weight", 1.0);
         ops.add(stdevScaler); ops.add(ratesScaler); ops.add(meanScaler); ops.add(subtreeSlide); ops.add(narrow); ops.add(treeScaler);
 
