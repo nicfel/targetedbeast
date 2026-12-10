@@ -78,7 +78,7 @@ public class CombinedEdgeWeights extends Distribution implements EdgeWeights {
 		// Requires recalculation if any child requires it
 		for (EdgeWeights ew : edgeWeightsList) {
 			if (ew instanceof Distribution) {
-				if (((Distribution) ew).isDirtyCalculation()) {
+				if (((Distribution) ew).somethingIsDirty()) {
 					return true;
 				}
 			}

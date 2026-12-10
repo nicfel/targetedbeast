@@ -1,6 +1,5 @@
 package targetedbeast.edgeweights;
 
-import static org.junit.Assert.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -8,18 +7,18 @@ import java.util.List;
 import java.util.stream.IntStream;
 import java.lang.reflect.Field;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assertions;
 
 import beast.base.evolution.alignment.Alignment;
 import beast.base.evolution.alignment.Sequence;
 import beast.base.evolution.likelihood.LikelihoodCore;
-import beast.base.evolution.sitemodel.SiteModel;
-import beast.base.evolution.substitutionmodel.JukesCantor;
+import beast.base.spec.evolution.sitemodel.SiteModel;
+import beast.base.spec.evolution.substitutionmodel.JukesCantor;
 import beast.base.evolution.tree.Node;
 import beast.base.evolution.tree.Tree;
 import beast.base.evolution.tree.TreeParser;
-import beast.base.inference.parameter.RealParameter;
 import targetedbeast.likelihood.SlowBeerLikelihoodCore;
 import targetedbeast.likelihood.SlowTreeLikelihood;
 
@@ -41,7 +40,7 @@ public class FelsensteinWeightsTest {
 	 * Set up a simple 4-taxon tree with JC69 model.
 	 * Tree: ((A:0.1,B:0.1):0.2,(C:0.15,D:0.15):0.15)
 	 */
-	@Before
+	@BeforeEach
 	public void setUp() {
 		// Create alignment with 4 taxa
 		Sequence seqA = new Sequence("A", "ACGTACGT-A");
@@ -66,7 +65,7 @@ public class FelsensteinWeightsTest {
 		jc.initAndValidate();
         
         // Create shape parameter for gamma rate heterogeneity
-        RealParameter shapeParameter = new RealParameter("1.0");
+        beast.base.spec.inference.parameter.RealScalarParam<beast.base.spec.domain.PositiveReal> shapeParameter = new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE);
 
 		// Create site model with 4 gamma categories
 		siteModel = new SiteModel();
@@ -108,13 +107,11 @@ public class FelsensteinWeightsTest {
 		int offset10 = weights.getPartialOffset(1, 0);
 		int offset01 = weights.getPartialOffset(0, 1);
 
-		assertEquals("offset(0,0) should be 0", 0, offset00);
-		assertEquals("offset(1,0) - offset(0,0) should be stateCount", 
-					 weights.stateCount, offset10 - offset00);
+		Assertions.assertEquals(0, offset00, "offset(0,0) should be 0");
+		Assertions.assertEquals(weights.stateCount, offset10 - offset00, "offset(1,0) - offset(0,0) should be stateCount");
 		
 		// offset(0,1) should jump by patternCount * stateCount
-		assertEquals("offset(0,1) should be patternCount * stateCount",
-					 weights.patternCount * weights.stateCount, offset01);
+		Assertions.assertEquals(weights.patternCount * weights.stateCount, offset01, "offset(0,1) should be patternCount * stateCount");
 	}
 
 	// ========== Category 2: Property-Based Tests ==========
@@ -130,9 +127,9 @@ public class FelsensteinWeightsTest {
 			if (tree.getNode(i).isRoot()) continue;
 			
 			double w = weights.getEdgeWeights(i);
-			assertTrue("Edge weight should be finite", Double.isFinite(w));
-			assertTrue("Edge weight should be >= minWeight", w >= 0.01);
-			assertTrue("Edge weight should be <= maxWeight", w <= 10.0);
+			Assertions.assertTrue(Double.isFinite(w), "Edge weight should be finite");
+			Assertions.assertTrue(w >= 0.01, "Edge weight should be >= minWeight");
+			Assertions.assertTrue(w <= 10.0, "Edge weight should be <= maxWeight");
 		}
 	}
 
@@ -162,14 +159,14 @@ public class FelsensteinWeightsTest {
 			core.getNodePartials(nodeNr, expected);
 
 			double[] actual = partialsWithoutNode[nodeNr];
-			assertNotNull("partialsWithoutNode should be computed for internal node " + nodeNr, actual);
-			assertEquals("partialsWithoutNode length mismatch for node " + nodeNr, expected.length, actual.length);
+			Assertions.assertNotNull(actual, "partialsWithoutNode should be computed for internal node " + nodeNr);
+			Assertions.assertEquals(expected.length, actual.length, "partialsWithoutNode length mismatch for node " + nodeNr);
 
 			System.out.println("Node " + nodeNr + " expected partials: " + Arrays.toString(expected));
 			System.out.println("Node " + nodeNr + " actual partials:   " + Arrays.toString(actual));
 
 			double maxDiff = maxAbsDiff(expected, actual);
-			assertEquals("partialsWithoutNode should match full partials for node " + nodeNr, 0.0, maxDiff, 1e-8);
+			Assertions.assertEquals(0.0, maxDiff, 1e-8, "partialsWithoutNode should match full partials for node " + nodeNr);
 		}
 	}
 
@@ -202,12 +199,10 @@ public class FelsensteinWeightsTest {
 		for (int nodeNr = 0; nodeNr < tree.getNodeCount(); nodeNr++) {
 			double actualLogP = computeLogPFromFullConditionals(nodeNr);
             System.out.println(expectedLogP + "   " + actualLogP);
-			assertEquals(
-					"Full conditional likelihood should match tree likelihood at node " + nodeNr,
-					expectedLogP,
+			Assertions.assertEquals(expectedLogP,
 					actualLogP,
 					1e-10
-			);
+			, "Full conditional likelihood should match tree likelihood at node " + nodeNr);
 		}
 	}
 
@@ -251,14 +246,14 @@ public class FelsensteinWeightsTest {
 			if ("D".equals(id)) nodeD = i;
 		}
 
-		assertTrue("Should find taxon C", nodeC >= 0);
-		assertTrue("Should find taxon D", nodeD >= 0);
+		Assertions.assertTrue(nodeC >= 0, "Should find taxon C");
+		Assertions.assertTrue(nodeD >= 0, "Should find taxon D");
 
         String partialStringC = Arrays.toString(weights.getPartials(nodeC));
         String partialStringD = Arrays.toString(weights.getPartials(nodeD));
         
 		// Check whether leaf partials are equal
-		assertEquals("Identical sequences should result in identical leaf partials", partialStringC, partialStringD);
+		Assertions.assertEquals(partialStringC, partialStringD, "Identical sequences should result in identical leaf partials");
 	}
 
     private static List<Integer> collectAncestors(Node nodeI) {
@@ -301,7 +296,7 @@ public class FelsensteinWeightsTest {
 
 	// 	// With a single target, softmax always gives ~1.0 (plus eps), so this is weak
 	// 	// But it shouldn't crash
-	// 	assertEquals("Self-weight in single-element list should be ~1", 1.0, selfWeights[0], 0.01);
+	// 	Assertions.assertEquals(1.0, selfWeights[0], 0.01, "Self-weight in single-element list should be ~1");
 	// }
 
 	/**
@@ -315,13 +310,13 @@ public class FelsensteinWeightsTest {
 
 		// Verify matrixCount is as expected
 		weights.getEdgeWeights(0);  // Force init
-		assertEquals("Should have 4 rate categories " + siteModel.getCategoryCount(), 4, weights.matrixCount);
+		Assertions.assertEquals(4, weights.matrixCount, "Should have 4 rate categories " + siteModel.getCategoryCount());
 
 		// Edge weights should still be valid
 		for (int i = 0; i < tree.getNodeCount(); i++) {
 			if (!tree.getNode(i).isRoot()) {
 				double w = weights.getEdgeWeights(i);
-				assertTrue("Edge weight with gamma should be valid", w > 0 && !Double.isNaN(w));
+				Assertions.assertTrue(w > 0 && !Double.isNaN(w), "Edge weight with gamma should be valid");
 			}
 		}
 	}
@@ -385,8 +380,7 @@ public class FelsensteinWeightsTest {
 		System.out.println("Tree likelihood log prob: " + treeLogProb);
 
 		// Validate that computePartialsAgreement (with pattern weighting) matches TreeLikelihood
-		assertEquals("Combined partials with pattern weighting should match tree likelihood log prob",
-			treeLogProb, weightsLogProb, 1e-6);
+		Assertions.assertEquals(treeLogProb, weightsLogProb, 1e-6, "Combined partials with pattern weighting should match tree likelihood log prob");
 	}
     
 	private void ensureProbabilitiesInitialized(FelsensteinWeights weights) throws Exception {

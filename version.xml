@@ -1,12 +1,11 @@
 <package name='TargetedBeast' version='2.2.0'>
-  <depends on='BEAST.base' atleast='2.7.2'/>
-  <depends on='BEAST.app' atleast='2.7.2'/>
+  <depends on='BEAST.base' atleast='2.8.0'/>
+  <depends on='BEAST.app' atleast='2.8.0'/>
 
 
       <service type="beast.base.core.BEASTInterface">
 
 
-        <provider classname="targetedbeast.edgeweights.EdgeWeights"/>
         <provider classname="targetedbeast.edgeweights.ConsensusWeights"/>
         <provider classname="targetedbeast.edgeweights.PCAWeights"/>
         <provider classname="targetedbeast.edgeweights.FelsensteinWeights"/>
@@ -16,8 +15,6 @@
 
 
         <provider classname="targetedbeast.likelihood.SlowTreeLikelihood"/>
-        <provider classname="targetedbeast.likelihood.SlowBeerLikelihoodCore"/>
-        <provider classname="targetedbeast.likelihood.SlowBeerLikelihoodCore4"/>
         <provider classname="targetedbeast.likelihood.RapidTreeLikelihood"/>
         <provider classname="targetedbeast.logger.CladeLogger"/>
         <provider classname="targetedbeast.logger.FitchMutationTreeLogger"/>
@@ -36,9 +33,7 @@
         <provider classname="targetedbeast.operators.RangeSlide"/>
         <provider classname="targetedbeast.operators.TargetedWilsonBalding"/>
         <provider classname="targetedbeast.operators.TargetedWilsonBaldingRates"/>
-        <provider classname="targetedbeast.operators.TargetedWilsonBaldingFixedHeight"/>
         <provider classname="targetedbeast.operators.WeightedWideOperator"/>
-        <provider classname="targetedbeast.operators.NodeRandomizer"/>
 
         <provider classname="targetedbeast.operatorschedule.TargetedOperatorSchedule"/>
     </service>

@@ -12,7 +12,7 @@ import beast.base.evolution.operator.TreeOperator;
 import beast.base.evolution.tree.Node;
 import beast.base.evolution.tree.Tree;
 import beast.base.inference.operator.kernel.KernelDistribution;
-import beast.base.inference.parameter.RealParameter;
+import beast.base.inference.Scalable;
 import beast.base.inference.util.InputUtil;
 import targetedbeast.edgeweights.EdgeWeights;
 
@@ -29,9 +29,9 @@ public class BactrianIntervalScaleOperator extends TreeOperator {
 			"flag to indicate that the scale factor is automatically changed in order to achieve a good acceptance rate (default true)",
 			true);
 
-	public Input<List<RealParameter>> downInput = new Input<>("down", "down parameter to scale", new ArrayList<>());
+	public Input<List<Scalable>> downInput = new Input<>("down", "down parameter to scale", new ArrayList<>());
 
-	public Input<List<RealParameter>> upInput = new Input<>("up", "up parameter to scale", new ArrayList<>());
+	public Input<List<Scalable>> upInput = new Input<>("up", "up parameter to scale", new ArrayList<>());
 
 	public Input<Boolean> scaleAllNodesIndependentlyInput = new Input<>("scaleAllNodesIndependently",
 			"if true, all nodes are scaled with a different factor, otherwise a single factor is used", false);
@@ -61,7 +61,16 @@ public class BactrianIntervalScaleOperator extends TreeOperator {
 	}
 
 	@Override
-	public double proposal() {		
+	public double proposal() {
+		try {
+			return propose();
+		} catch (IllegalArgumentException e) {
+			// a parameter was moved outside its domain
+			return Double.NEGATIVE_INFINITY;
+		}
+	}
+
+	private double propose() {		
 		final Tree tree = (Tree) InputUtil.get(treeInput, this);
 		if (scaleAllNodesIndependentlyInput.get()) {
 			try {
@@ -85,13 +94,11 @@ public class BactrianIntervalScaleOperator extends TreeOperator {
 			
 			double logHR = Math.log(scaler) * numbers;
 
-			for (RealParameter down : downInput.get()) {
-				down.setValue(down.getValue() / actualScaler);
-				logHR -= Math.log(actualScaler);
+			for (Scalable down : downInput.get()) {
+				logHR += down.scale(1.0 / actualScaler);
 			}
-			for (RealParameter up : upInput.get()) {
-				up.setValue(up.getValue() * actualScaler);
-				logHR += Math.log(actualScaler);
+			for (Scalable up : upInput.get()) {
+				logHR += up.scale(actualScaler);
 			}
 			return logHR;
 		}

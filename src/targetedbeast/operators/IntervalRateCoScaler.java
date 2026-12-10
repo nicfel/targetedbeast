@@ -10,7 +10,9 @@ import beast.base.core.Input;
 import beast.base.evolution.operator.TreeOperator;
 import beast.base.evolution.tree.Node;
 import beast.base.evolution.tree.Tree;
-import beast.base.inference.parameter.RealParameter;
+import beast.base.inference.Scalable;
+import beast.base.spec.inference.parameter.RealVectorParam;
+import beast.base.spec.domain.PositiveReal;
 import beast.base.inference.util.InputUtil;
 import beast.base.util.Randomizer;
 import targetedbeast.edgeweights.EdgeWeights;
@@ -37,9 +39,9 @@ public class IntervalRateCoScaler extends TreeOperator {
 			"flag to indicate that the scale factor is automatically changed in order to achieve a good acceptance rate (default true)",
 			true);
 
-	public Input<List<RealParameter>> downInput = new Input<>("down", "down parameter to scale", new ArrayList<>());
+	public Input<List<Scalable>> downInput = new Input<>("down", "down parameter to scale", new ArrayList<>());
 
-	public Input<List<RealParameter>> upInput = new Input<>("up", "up parameter to scale", new ArrayList<>());
+	public Input<List<Scalable>> upInput = new Input<>("up", "up parameter to scale", new ArrayList<>());
 
 	public Input<Boolean> scaleAllNodesIndependentlyInput = new Input<>("scaleAllNodesIndependently",
 			"if true, all nodes are scaled with a different factor, otherwise a single factor is used", false);
@@ -47,9 +49,9 @@ public class IntervalRateCoScaler extends TreeOperator {
     public Input<EdgeWeights> edgeWeightsInput = new Input<>("edgeWeights", "input of weights to be used for targetedn tree operations");
 
 
-    public Input<RealParameter> branchRatesInput = new Input<>("branchRates", "branch rates parameter to scale");
+    public Input<RealVectorParam<? extends PositiveReal>> branchRatesInput = new Input<>("branchRates", "branch rates parameter to scale");
 
-    public Input<RealParameter> stdevInput = new Input<>("stdev", "standard devation of the lognormal distribution");
+    public Input<beast.base.spec.inference.parameter.RealScalarParam<? extends PositiveReal>> stdevInput = new Input<>("stdev", "standard devation of the lognormal distribution");
 
 
     private double scaleFactor;
@@ -78,6 +80,15 @@ public class IntervalRateCoScaler extends TreeOperator {
 
 	@Override
 	public double proposal() {
+		try {
+			return propose();
+		} catch (IllegalArgumentException e) {
+			// a parameter was moved outside its domain
+			return Double.NEGATIVE_INFINITY;
+		}
+	}
+
+	private double propose() {
 
 		final Tree tree = (Tree) InputUtil.get(treeInput, this);
 		if (branchRatesInput.get() != null) {
@@ -105,8 +116,8 @@ public class IntervalRateCoScaler extends TreeOperator {
 				// The cost lands in the likelihood (a single angle only partially compensates the whole
 				// length change), which is step-size tunable, unlike the O(n) rate-prior blow-up of a bare
 				// distance move.
-				final RealParameter rates = branchRatesInput.get();
-				final int dim = rates.getDimension();
+				final RealVectorParam<? extends PositiveReal> rates = branchRatesInput.get();
+				final int dim = rates.size();
 				final int nodeCount = tree.getNodeCount();
 
 				// --- step (1): capture old branch lengths, then scale intervals per node ---
@@ -127,7 +138,7 @@ public class IntervalRateCoScaler extends TreeOperator {
 				final double[] delta = new double[dim];
 				double sumZ = 0.0, sumDelta = 0.0;
 				for (int i = 0; i < dim; i++) {
-					z[i] = Math.log(rates.getValue(i));
+					z[i] = Math.log(rates.get(i));
 					sumZ += z[i];
 					final Node nd = tree.getNode(i);
 					if (nd.isRoot()) {
@@ -186,7 +197,7 @@ public class IntervalRateCoScaler extends TreeOperator {
 					if (rNew <= rates.getLower() || rNew >= rates.getUpper()) {
 						return Double.NEGATIVE_INFINITY;
 					}
-					rates.setValue(i, rNew);
+					rates.set(i, rNew);
 				}
 
 				// The rotation preserves mean(z) and |c| exactly, so sum z_i and sum z_i^2 are unchanged and
@@ -223,13 +234,11 @@ public class IntervalRateCoScaler extends TreeOperator {
 
 			double logHR = Math.log(scaler) * (numbers - 2);
 
-			for (RealParameter down : downInput.get()) {
-				down.setValue(down.getValue() / actualScaler);
-				logHR -= Math.log(actualScaler);
+			for (Scalable down : downInput.get()) {
+				logHR += down.scale(1.0 / actualScaler);
 			}
-			for (RealParameter up : upInput.get()) {
-				up.setValue(up.getValue() * actualScaler);
-				logHR += Math.log(actualScaler);
+			for (Scalable up : upInput.get()) {
+				logHR += up.scale(actualScaler);
 			}
 			return logHR;
 		}
@@ -279,7 +288,7 @@ public class IntervalRateCoScaler extends TreeOperator {
 		return logHR;
 	}
 
-	private double resampleNodeHeight(Node node, RealParameter branchRates) {
+	private double resampleNodeHeight(Node node, RealVectorParam<? extends PositiveReal> branchRates) {
 		if (node.isLeaf()) {
 			return 0.0;
 		}
@@ -305,8 +314,8 @@ public class IntervalRateCoScaler extends TreeOperator {
 		double newLengthLeft = node.getLeft().getLength();
 		double newLengthRight = node.getRight().getLength();
 
-		branchRates.setValue(node.getLeft().getNr(), branchRates.getValue(node.getLeft().getNr()) * oldLengthLeft / newLengthLeft);
-		branchRates.setValue(node.getRight().getNr(), branchRates.getValue(node.getRight().getNr()) * oldLengthRight / newLengthRight);
+		branchRates.set(node.getLeft().getNr(), branchRates.get(node.getLeft().getNr()) * oldLengthLeft / newLengthLeft);
+		branchRates.set(node.getRight().getNr(), branchRates.get(node.getRight().getNr()) * oldLengthRight / newLengthRight);
 		logHR -= Math.log(newLengthLeft / oldLengthLeft);
 		logHR -= Math.log(newLengthRight / oldLengthRight);
 

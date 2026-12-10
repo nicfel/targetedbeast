@@ -1,14 +1,12 @@
 package targetedbeast.alignment;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.assertFalse;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assertions;
 
 import beast.base.evolution.alignment.Alignment;
 import beast.base.evolution.alignment.Sequence;
@@ -57,12 +55,12 @@ public class ConsensusAlignmentTest {
         ca.initByName("data", aln);
 
         // sites 0, 5, 7 survive; 0 and 7 share a pattern, so 2 distinct patterns
-        assertEquals("only two distinct informative patterns should survive", 2, ca.getPatternCount());
+        Assertions.assertEquals(2, ca.getPatternCount(), "only two distinct informative patterns should survive");
 
         int[] kept = {0, 5, 7};
         int[] dropped = {1, 2, 3, 4, 6};
-        for (int s : kept)    assertTrue("site " + s + " should be kept",    ca.getPatternIndex(s) >= 0);
-        for (int s : dropped) assertFalse("site " + s + " should be dropped", ca.getPatternIndex(s) >= 0);
+        for (int s : kept)    Assertions.assertTrue(ca.getPatternIndex(s) >= 0, "site " + s + " should be kept");
+        for (int s : dropped) Assertions.assertFalse(ca.getPatternIndex(s) >= 0, "site " + s + " should be dropped");
 
         // pattern weights: AAGG twice (sites 0 & 7), CCTT once (site 5)
         int[] weights = new int[ca.getPatternCount()];
@@ -71,8 +69,8 @@ public class ConsensusAlignmentTest {
         assertArrayEqualsMsg(new int[]{1, 2}, weights);
 
         // reconstructed sequence spans only the retained sites, in original order (0,5,7)
-        assertEquals("ACA", ca.getSequenceAsString("t0"));   // A(site0) C(site5) A(site7)
-        assertEquals("GTG", ca.getSequenceAsString("t2"));   // G       T        G
+        Assertions.assertEquals("ACA", ca.getSequenceAsString("t0"));   // A(site0) C(site5) A(site7)
+        Assertions.assertEquals("GTG", ca.getSequenceAsString("t2"));   // G       T        G
     }
 
     /**
@@ -93,14 +91,14 @@ public class ConsensusAlignmentTest {
         ConsensusAlignment ca = new ConsensusAlignment();
         ca.initByName("data", aln);
 
-        assertEquals("only the A/G 2-2 site survives; the N-masked singleton does not", 1, ca.getPatternCount());
-        assertTrue("site 0 (AANNGG) informative", ca.getPatternIndex(0) >= 0);
-        assertFalse("site 1 (AAAANG) singleton", ca.getPatternIndex(1) >= 0);
+        Assertions.assertEquals(1, ca.getPatternCount(), "only the A/G 2-2 site survives; the N-masked singleton does not");
+        Assertions.assertTrue(ca.getPatternIndex(0) >= 0, "site 0 (AANNGG) informative");
+        Assertions.assertFalse(ca.getPatternIndex(1) >= 0, "site 1 (AAAANG) singleton");
     }
 
     private static void assertArrayEqualsMsg(int[] expected, int[] actual) {
-        assertEquals("pattern-weight multiset size", expected.length, actual.length);
+        Assertions.assertEquals(expected.length, actual.length, "pattern-weight multiset size");
         for (int i = 0; i < expected.length; i++)
-            assertEquals("pattern weight " + i, expected[i], actual[i]);
+            Assertions.assertEquals(expected[i], actual[i], "pattern weight " + i);
     }
 }

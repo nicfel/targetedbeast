@@ -6,9 +6,9 @@ import beast.base.core.Description;
 import beast.base.core.Input;
 import beast.base.core.Log;
 import beast.base.evolution.branchratemodel.BranchRateModel;
-import beast.base.evolution.branchratemodel.StrictClockModel;
-import beast.base.evolution.sitemodel.SiteModel;
-import beast.base.evolution.substitutionmodel.Frequencies;
+import beast.base.spec.evolution.branchratemodel.StrictClockModel;
+import beast.base.spec.evolution.sitemodel.SiteModel;
+import beast.base.spec.evolution.substitutionmodel.Frequencies;
 import beast.base.evolution.substitutionmodel.SubstitutionModel;
 import beast.base.evolution.tree.Node;
 import beast.base.evolution.tree.Tree;
@@ -59,7 +59,7 @@ public class RapidTreeLikelihood extends RapidGenericTreeLikelihood implements E
 	 */
 	protected SubstitutionModel substitutionModel;
 	protected SiteModel.Base m_siteModel;
-	protected BranchRateModel.Base branchRateModel;
+	protected beast.base.spec.evolution.branchratemodel.Base branchRateModel;
 
 	public SubstitutionModel getSubstitutionModel() {
 		return substitutionModel;
@@ -948,19 +948,19 @@ public class RapidTreeLikelihood extends RapidGenericTreeLikelihood implements E
 	protected boolean requiresRecalculation() {
 		hasDirt = Tree.IS_CLEAN;
 
-		if (dataInput.get().isDirtyCalculation()) {
+		if (dataInput.get().somethingIsDirty()) {
 			hasDirt = Tree.IS_FILTHY;
 			return true;
 		}
-		if (m_siteModel.isDirtyCalculation()) {
+		if (m_siteModel.somethingIsDirty()) {
 			hasDirt = Tree.IS_DIRTY;
 			return true;
 		}
-		if (branchRateModel != null && branchRateModel.isDirtyCalculation()) {
+		if (branchRateModel != null && branchRateModel.somethingIsDirty()) {
 //			hasDirt = Tree.IS_DIRTY;
 			return true;
 		}
-		if (rootFrequenciesInput.get() != null && rootFrequenciesInput.get().isDirtyCalculation()) {
+		if (rootFrequenciesInput.get() != null && rootFrequenciesInput.get().somethingIsDirty()) {
 			hasDirt = Tree.IS_DIRTY;
 			return true;
 		}

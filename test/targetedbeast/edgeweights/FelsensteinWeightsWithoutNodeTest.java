@@ -1,23 +1,22 @@
 package targetedbeast.edgeweights;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assertions;
 
 import beast.base.evolution.alignment.Alignment;
 import beast.base.evolution.alignment.Taxon;
 import beast.base.evolution.alignment.TaxonSet;
-import beast.base.evolution.sitemodel.SiteModel;
-import beast.base.evolution.substitutionmodel.JukesCantor;
+import beast.base.spec.evolution.sitemodel.SiteModel;
+import beast.base.spec.evolution.substitutionmodel.JukesCantor;
 import beast.base.evolution.tree.Node;
 import beast.base.evolution.tree.Tree;
 import beast.base.inference.DirectSimulator;
-import beast.base.evolution.speciation.YuleModel;
+import beast.base.spec.evolution.speciation.YuleModel;
 import targetedbeast.DetailedBalanceTest;
 import targetedbeast.likelihood.SlowTreeLikelihood;
 import targetedbeast.util.LinearAlgebra;
@@ -34,7 +33,7 @@ public class FelsensteinWeightsWithoutNodeTest {
 
     private static Alignment alignment;
 
-    @BeforeClass
+    @BeforeAll
     public static void setUpClass() {
         alignment = DetailedBalanceTest.createDummyAlignment();
     }
@@ -50,7 +49,7 @@ public class FelsensteinWeightsWithoutNodeTest {
 
         // Simulate a tree from a Yule prior
         YuleModel yulePrior = new YuleModel();
-        yulePrior.initByName("tree", tree, "birthDiffRate", "2.0");
+        yulePrior.initByName("tree", tree, "birthDiffRate", new beast.base.spec.inference.parameter.RealScalarParam<>(2.0, beast.base.spec.domain.PositiveReal.INSTANCE));
         DirectSimulator simulator = new DirectSimulator();
         simulator.initByName("distribution", yulePrior, "nSamples", 1);
         simulator.run();
@@ -152,16 +151,16 @@ public class FelsensteinWeightsWithoutNodeTest {
         treeLikelihood.calculateLogP();
 
         // Verify node indices are stable across the move
-        assertEquals("nodeI index should be invariant", nodeINrBefore, nodeI.getNr());
-        assertEquals("p index should be invariant", pNrBefore, p.getNr());
-        assertEquals("CiP index should be invariant", ciPNrBefore, CiP.getNr());
-        assertEquals("j index should be invariant", jNrBefore, j.getNr());
+        Assertions.assertEquals(nodeINrBefore, nodeI.getNr(), "nodeI index should be invariant");
+        Assertions.assertEquals(pNrBefore, p.getNr(), "p index should be invariant");
+        Assertions.assertEquals(ciPNrBefore, CiP.getNr(), "CiP index should be invariant");
+        Assertions.assertEquals(jNrBefore, j.getNr(), "j index should be invariant");
 
         // Verify branch rates are stable across the move
-        assertEquals("nodeI branch rate should be invariant", nodeIRateBefore, edgeWeights.getBranchRate(nodeI), 1e-12);
-        assertEquals("p branch rate should be invariant", pRateBefore, edgeWeights.getBranchRate(p), 1e-12);
-        assertEquals("CiP branch rate should be invariant", ciPRateBefore, edgeWeights.getBranchRate(CiP), 1e-12);
-        assertEquals("j branch rate should be invariant", jRateBefore, edgeWeights.getBranchRate(j), 1e-12);
+        Assertions.assertEquals(nodeIRateBefore, edgeWeights.getBranchRate(nodeI), 1e-12, "nodeI branch rate should be invariant");
+        Assertions.assertEquals(pRateBefore, edgeWeights.getBranchRate(p), 1e-12, "p branch rate should be invariant");
+        Assertions.assertEquals(ciPRateBefore, edgeWeights.getBranchRate(CiP), 1e-12, "CiP branch rate should be invariant");
+        Assertions.assertEquals(jRateBefore, edgeWeights.getBranchRate(j), 1e-12, "j branch rate should be invariant");
 
         // // Recompute likelihoods after restoring the tree
         // treeLikelihood.calculateLogP();
@@ -173,7 +172,7 @@ public class FelsensteinWeightsWithoutNodeTest {
         candidatesAfter.remove(nodeI);
         List<Integer> ancestorsAfter = collectAncestors(nodeI);
 
-        assertEquals(candidates, candidatesAfter);
+        Assertions.assertEquals(candidates, candidatesAfter);
 
         // Compute target weights AFTER the move
         edgeWeights.prestore();
@@ -217,13 +216,12 @@ public class FelsensteinWeightsWithoutNodeTest {
                     nodesWithChangedOutsidePartials.add(i);
                 }
                 for (int k = 0; k < outsidePartialsBefore[i].length; k++) {
-                    assertEquals("outsidePartials[" + i + "][" + k + "] should be invariant when ignoring same node",
-                            outsidePartialsBefore[i][k], opAfter[k], 1e-6);
+                    Assertions.assertEquals(outsidePartialsBefore[i][k], opAfter[k], 1e-6, "outsidePartials[" + i + "][" + k + "] should be invariant when ignoring same node");
                 }
             }
         }
-        assertTrue("partialsWithoutNode not invariant: " + nodesWithChangedPartials.toString(), nodesWithChangedPartials.isEmpty());
-        assertTrue("outsidePartials not invariant: " + nodesWithChangedOutsidePartials.toString(), nodesWithChangedOutsidePartials.isEmpty());
+        Assertions.assertTrue(nodesWithChangedPartials.isEmpty(), "partialsWithoutNode not invariant: " + nodesWithChangedPartials.toString());
+        Assertions.assertTrue(nodesWithChangedOutsidePartials.isEmpty(), "outsidePartials not invariant: " + nodesWithChangedOutsidePartials.toString());
         System.out.println("Partials consistency check PASSED!");
         
         edgeWeights.reset();
@@ -238,13 +236,11 @@ public class FelsensteinWeightsWithoutNodeTest {
         // 2. The "tree without i" (with p as unary) has the same effective partials
         if (idxCiPAfter >= 0) {
             double weightToCiPAfter = weightsAfter[idxCiPAfter];
-            assertEquals("Weight to CiP should be invariant", 
-                    weightToCiPBefore, weightToCiPAfter, 1e-9);
+            Assertions.assertEquals(weightToCiPBefore, weightToCiPAfter, 1e-9, "Weight to CiP should be invariant");
         }
         if (idxJAfter >= 0) {
             double weightToJAfter = weightsAfter[idxJAfter];
-            assertEquals("Weight to j should be invariant", 
-                    weightToJBefore, weightToJAfter, 1e-9);
+            Assertions.assertEquals(weightToJBefore, weightToJAfter, 1e-9, "Weight to j should be invariant");
         }
     }
 
@@ -270,7 +266,7 @@ public class FelsensteinWeightsWithoutNodeTest {
 
         // Simulate a tree from a Yule prior
         YuleModel yulePrior = new YuleModel();
-        yulePrior.initByName("tree", tree, "birthDiffRate", "2.0");
+        yulePrior.initByName("tree", tree, "birthDiffRate", new beast.base.spec.inference.parameter.RealScalarParam<>(2.0, beast.base.spec.domain.PositiveReal.INSTANCE));
         DirectSimulator simulator = new DirectSimulator();
         simulator.initByName("distribution", yulePrior, "nSamples", 1);
         simulator.run();
@@ -324,12 +320,10 @@ public class FelsensteinWeightsWithoutNodeTest {
                 referencePrunedLikelihood = prunedLikelihoodAtNode;
                 referenceNodeNr = i;
             } else {
-                assertEquals(
-                        "partialsWithoutNode ⊙ outsidePartials inner product should be consistent across nodes when ignoring same node (ref node "
-                                + referenceNodeNr + ")",
-                        referencePrunedLikelihood,
+                Assertions.assertEquals(referencePrunedLikelihood,
                         prunedLikelihoodAtNode,
-                        1e-9);
+                        1e-9, "partialsWithoutNode ⊙ outsidePartials inner product should be consistent across nodes when ignoring same node (ref node "
+                                + referenceNodeNr + ")");
             }
         }
 

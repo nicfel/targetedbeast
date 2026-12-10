@@ -191,6 +191,6 @@ public class RapidCoalescent extends TreeDistribution {
     
     @Override
     protected boolean requiresRecalculation() {
-        return ((CalculationNode) popSizeInput.get()).isDirtyCalculation() || super.requiresRecalculation();
+        return ((CalculationNode) popSizeInput.get()).somethingIsDirty() || super.requiresRecalculation();
     }
 }

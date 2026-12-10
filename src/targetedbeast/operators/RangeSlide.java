@@ -61,7 +61,8 @@ import beast.base.core.Input;
 import beast.base.evolution.operator.TreeOperator;
 import beast.base.evolution.tree.Node;
 import beast.base.evolution.tree.Tree;
-import beast.base.inference.parameter.RealParameter;
+import beast.base.spec.inference.parameter.RealVectorParam;
+import beast.base.spec.domain.PositiveReal;
 import beast.base.inference.operator.kernel.KernelDistribution;
 import beast.base.inference.util.InputUtil;
 import beast.base.util.Randomizer;
@@ -104,7 +105,7 @@ public class RangeSlide extends TreeOperator {
 			+ "operators; only the node-selection distribution is made uniform (default false)",
 			false);
 
-	public Input<RealParameter> ratesInput = new Input<>("rates",
+	public Input<RealVectorParam<? extends PositiveReal>> ratesInput = new Input<>("rates",
 			"branch rates to co-scale with the slide: the rate of every edge whose length changes is "
 			+ "rescaled so rate*length (the genetic branch length) is preserved, leaving the tree likelihood "
 			+ "unchanged. Works with both the edge-weight and branch-length selection modes. Optional.");
@@ -117,7 +118,7 @@ public class RangeSlide extends TreeOperator {
 	boolean sqrtWeights;
 	boolean weightByBranchLength;
 	boolean uniform;
-	RealParameter branchRates;
+	RealVectorParam<? extends PositiveReal> branchRates;
 
 	@Override
 	public void initAndValidate() {
@@ -155,6 +156,15 @@ public class RangeSlide extends TreeOperator {
 	 */
 	@Override
 	public double proposal() {
+		try {
+			return propose();
+		} catch (IllegalArgumentException e) {
+			// a parameter was moved outside its domain
+			return Double.NEGATIVE_INFINITY;
+		}
+	}
+
+	private double propose() {
 		final Tree tree = (Tree) InputUtil.get(treeInput, this);
 
 		double val = getDelta();
@@ -362,7 +372,7 @@ public class RangeSlide extends TreeOperator {
 			double ol = oldLen[iNr];
 			double nl = i.getLength();
 			if (ol > 0 && nl > 0 && ol != nl) {
-				branchRates.setValue(iNr, branchRates.getValue(iNr) * ol / nl);
+				branchRates.set(iNr, branchRates.get(iNr) * ol / nl);
 				logHastingsRatio += Math.log(ol / nl);
 			}
 		}

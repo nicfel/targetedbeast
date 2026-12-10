@@ -27,7 +27,7 @@ public class RapidGenericTreeLikelihood extends Distribution {
 
     final public Input<SiteModelInterface> siteModelInput = new Input<>("siteModel", "site model for leafs in the beast.tree", Validate.REQUIRED);
     
-    final public Input<BranchRateModel.Base> branchRateModelInput = new Input<>("branchRateModel",
+    final public Input<beast.base.spec.evolution.branchratemodel.Base> branchRateModelInput = new Input<>("branchRateModel",
             "A model describing the rates on the branches of the beast.tree.");
 
     

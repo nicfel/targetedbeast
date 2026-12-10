@@ -12,8 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.apache.commons.math3.linear.MatrixUtils;
-import org.apache.commons.math3.linear.RealMatrix;
+import org.apache.commons.math4.legacy.linear.MatrixUtils;
+import org.apache.commons.math4.legacy.linear.RealMatrix;
+import org.apache.commons.math4.legacy.linear.SingularValueDecomposition;
 
 import beast.base.core.BEASTInterface;
 import beast.base.core.Description;
@@ -28,10 +29,6 @@ import beastfx.app.inputeditor.AlignmentImporter;
 import beastfx.app.tools.Application;
 import beastfx.app.util.OutFile;
 import beastfx.app.util.Utils;
-import cern.colt.Arrays;
-import cern.colt.matrix.DoubleMatrix2D;
-import cern.colt.matrix.impl.DenseDoubleMatrix2D;
-import cern.colt.matrix.linalg.SingularValueDecomposition;
 import targetedbeast.alignment.ConsensusAlignment;
 
 @Description("Convert alignment to n-dimensional points where distances between points resemble pairwise sequence distances")
@@ -282,7 +279,7 @@ public class Alignment2PCA extends Runnable {
         RealMatrix dataMatrix = MatrixUtils.createRealMatrix(distance);
 
         // Compute the SVD (Singular Value Decomposition)
-        org.apache.commons.math3.linear.SingularValueDecomposition svd = new org.apache.commons.math3.linear.SingularValueDecomposition(dataMatrix);
+        SingularValueDecomposition svd = new SingularValueDecomposition(dataMatrix);
 
         // Get the first two principal components
         RealMatrix principalComponents = svd.getU().getSubMatrix(0, dataMatrix.getRowDimension() - 1, 0, dimensionInput.get()-1);
@@ -296,25 +293,25 @@ public class Alignment2PCA extends Runnable {
 	private double[][] getPointsX(double[][] distance) {
 		// decompose into U x Lambda x V
 		long start = System.currentTimeMillis();
-		DoubleMatrix2D d = new DenseDoubleMatrix2D(distance);
+		RealMatrix d = MatrixUtils.createRealMatrix(distance);
 		SingularValueDecomposition svd = new SingularValueDecomposition(d);
-		DoubleMatrix2D V = svd.getV();
+		RealMatrix V = svd.getV();
 		long end = System.currentTimeMillis();
 		Log.info("SVD finished in " + (end - start)/1000 + " seconds");
 		
 		if (debug) {
-			DoubleMatrix2D U = svd.getU();
+			RealMatrix U = svd.getU();
 			double [] lambda = svd.getSingularValues();
 			Log.info("d=");
 			Log.info(d.toString());
 			Log.info("U=");
 			Log.info(U.toString());
-			Log.info("lambda=" + Arrays.toString(lambda));
+			Log.info("lambda=" + java.util.Arrays.toString(lambda));
 			Log.info("V=");
 			Log.info(V.toString());
 		}
 
-		return V.toArray();
+		return V.getData();
 	}
 
 	private double[][] readDistances(OutFile matrixFile, List<String> taxa) throws IOException {
@@ -379,13 +376,13 @@ public class Alignment2PCA extends Runnable {
         Set<String> importerClasses = Utils.loadService(AlignmentImporter.class);        
         for (String _class: importerClasses) {
         	try {
-				AlignmentImporter importer = (AlignmentImporter) BEASTClassLoader.forName(_class).newInstance();
+				AlignmentImporter importer = (AlignmentImporter) BEASTClassLoader.forName(_class).getDeclaredConstructor().newInstance();
 				if (importer.canHandleFile(file)) {
 					List<BEASTInterface> os = importer.loadFile(file);
 					Alignment a = (Alignment) os.get(0);
 					return a;
 				}
-        	} catch (InstantiationException | IllegalAccessException | ClassNotFoundException e) {
+        	} catch (ReflectiveOperationException e) {
 				// TODO Auto-generated catch block
 				e.printStackTrace();
 			}

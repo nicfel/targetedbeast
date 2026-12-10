@@ -1,14 +1,13 @@
 package targetedbeast.logger;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assertions;
 
 import beast.base.evolution.alignment.Alignment;
 import beast.base.evolution.alignment.Sequence;
@@ -48,8 +47,8 @@ public class FitchMutationTreeLoggerTest {
                 "sequence", new Sequence("3", "T"),
                 "dataType", "nucleotide");
         String out = logTree(aln, "((0,1),(2,3))");
-        assertEquals("total substitutions = parsimony score", 1, totalMutations(out));
-        assertTrue("exactly one branch carries the mutation", out.contains("[&mutations=1]"));
+        Assertions.assertEquals(1, totalMutations(out), "total substitutions = parsimony score");
+        Assertions.assertTrue(out.contains("[&mutations=1]"), "exactly one branch carries the mutation");
     }
 
     @Test
@@ -64,8 +63,8 @@ public class FitchMutationTreeLoggerTest {
                 "sequence", new Sequence("3", "N"),
                 "dataType", "nucleotide");
         String out = logTree(aln, "((0,1),(2,3))");
-        assertEquals("N is ignored: still one real substitution", 1, totalMutations(out));
-        assertTrue("N leaf carries zero mutations\n" + out, out.contains("4[&mutations=0]"));
+        Assertions.assertEquals(1, totalMutations(out), "N is ignored: still one real substitution");
+        Assertions.assertTrue(out.contains("4[&mutations=0]"), "N leaf carries zero mutations\n" + out);
     }
 
     @Test
@@ -79,6 +78,6 @@ public class FitchMutationTreeLoggerTest {
                 "sequence", new Sequence("3", "TT"),
                 "dataType", "nucleotide");
         String out = logTree(aln, "((0,1),(2,3))");
-        assertEquals("binary: one branch carries mutations regardless of how many", 1, totalMutations(out));
+        Assertions.assertEquals(1, totalMutations(out), "binary: one branch carries mutations regardless of how many");
     }
 }

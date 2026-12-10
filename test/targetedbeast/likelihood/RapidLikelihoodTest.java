@@ -6,19 +6,19 @@ import beast.base.core.Log;
 import beast.base.evolution.alignment.Alignment;
 import beast.base.evolution.alignment.Sequence;
 import beast.base.evolution.datatype.UserDataType;
-import beast.base.evolution.likelihood.TreeLikelihood;
+import beast.base.spec.evolution.likelihood.TreeLikelihood;
 import beast.base.evolution.operator.WilsonBalding;
-import beast.base.evolution.sitemodel.SiteModel;
+import beast.base.spec.evolution.sitemodel.SiteModel;
 import beast.base.evolution.substitutionmodel.BinaryCovarion;
 import beast.base.evolution.substitutionmodel.Blosum62;
 import beast.base.evolution.substitutionmodel.CPREV;
 import beast.base.evolution.substitutionmodel.Dayhoff;
-import beast.base.evolution.substitutionmodel.Frequencies;
+import beast.base.spec.evolution.substitutionmodel.Frequencies;
 import beast.base.evolution.substitutionmodel.GTR;
 import beast.base.evolution.substitutionmodel.GeneralSubstitutionModel;
-import beast.base.evolution.substitutionmodel.HKY;
+import beast.base.spec.evolution.substitutionmodel.HKY;
 import beast.base.evolution.substitutionmodel.JTT;
-import beast.base.evolution.substitutionmodel.JukesCantor;
+import beast.base.spec.evolution.substitutionmodel.JukesCantor;
 import beast.base.evolution.substitutionmodel.MTREV;
 import beast.base.evolution.substitutionmodel.MutationDeathModel;
 import beast.base.evolution.substitutionmodel.SubstitutionModel;
@@ -27,7 +27,6 @@ import beast.base.evolution.tree.Node;
 import beast.base.evolution.tree.Tree;
 import beast.base.inference.MCMC;
 import beast.base.inference.OperatorSchedule;
-import beast.base.inference.parameter.RealParameter;
 import targetedbeast.alignment.RapidAlignment;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -77,7 +76,7 @@ public class RapidLikelihoodTest {
 		JC.initAndValidate();
 
 		SiteModel siteModel = new SiteModel();
-		siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1, "substModel", JC);
+		siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1, "substModel", JC);
 
 		TreeLikelihood likelihood = newTreeLikelihood();
 		likelihood.initByName("data", data, "tree", tree, "siteModel", siteModel);
@@ -138,7 +137,7 @@ public class RapidLikelihoodTest {
 		JC.initAndValidate();
 
 		SiteModel siteModel = new SiteModel();
-		siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1, "substModel", JC);
+		siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1, "substModel", JC);
 
 		TreeLikelihood likelihood = newTreeLikelihood();
 		likelihood.initByName("data", data2, "tree", tree, "siteModel", siteModel);
@@ -195,7 +194,7 @@ public class RapidLikelihoodTest {
 		JC.initAndValidate();
 
 		SiteModel siteModel = new SiteModel();
-		siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 10, "substModel", JC);
+		siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 10, "substModel", JC);
 
 		TreeLikelihood likelihood = newTreeLikelihood();
 		likelihood.initByName("data", data2, "tree", tree, "siteModel", siteModel);
@@ -252,10 +251,10 @@ public class RapidLikelihoodTest {
 		freqs.initByName("data", data, "estimate", false);
 
 		HKY hky = new HKY();
-		hky.initByName("kappa", "38.564672", "frequencies", freqs);
+		hky.initByName("kappa", new beast.base.spec.inference.parameter.RealScalarParam<>(38.564672, beast.base.spec.domain.PositiveReal.INSTANCE), "frequencies", freqs);
 
 		SiteModel siteModel = new SiteModel();
-		siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 10, "substModel", hky);
+		siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 10, "substModel", hky);
 
 		TreeLikelihood likelihood = newTreeLikelihood();
 		likelihood.initByName("data", data2, "tree", tree, "siteModel", siteModel);
@@ -330,7 +329,7 @@ public class RapidLikelihoodTest {
 //        JC.initAndValidate();
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "0.6", "substModel", JC);
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(0.6, beast.base.spec.domain.PositiveReal.INSTANCE), "substModel", JC);
 //        // NB The rate in the JC model used here is actually alpha * 3 in the usual sense, because
 //        // it's divided by 3 before multiplying in the exponent (not sure why)
 //
@@ -360,10 +359,10 @@ public class RapidLikelihoodTest {
 //                "estimate", false);
 //
 //        HKY hky = new HKY();
-//        hky.initByName("kappa", "1.0", "frequencies", freqs);
+//        hky.initByName("kappa", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "frequencies", freqs);
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1, "substModel", hky);
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1, "substModel", hky);
 //
 //        TreeLikelihood likelihood = newTreeLikelihood();
 //        likelihood.initByName("data", data, "tree", tree, "siteModel", siteModel);
@@ -385,10 +384,10 @@ public class RapidLikelihoodTest {
 //                "estimate", false);
 //
 //        HKY hky = new HKY();
-//        hky.initByName("kappa", "27.40259", "frequencies", freqs);
+//        hky.initByName("kappa", new beast.base.spec.inference.parameter.RealScalarParam<>(27.40259, beast.base.spec.domain.PositiveReal.INSTANCE), "frequencies", freqs);
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1, "substModel", hky);
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1, "substModel", hky);
 //
 //        TreeLikelihood likelihood = newTreeLikelihood();
 //        likelihood.initByName("data", data, "tree", tree, "siteModel", siteModel);
@@ -412,10 +411,10 @@ public class RapidLikelihoodTest {
 //        freqs.initByName("data", data);
 //
 //        HKY hky = new HKY();
-//        hky.initByName("kappa", "29.739445", "frequencies", freqs);
+//        hky.initByName("kappa", new beast.base.spec.inference.parameter.RealScalarParam<>(29.739445, beast.base.spec.domain.PositiveReal.INSTANCE), "frequencies", freqs);
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1, "substModel", hky);
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1, "substModel", hky);
 //
 //        TreeLikelihood likelihood = newTreeLikelihood();
 //        likelihood.initByName("data", data, "tree", tree, "siteModel", siteModel);
@@ -440,10 +439,10 @@ public class RapidLikelihoodTest {
 //        freqs.initByName("data", data);
 //
 //        HKY hky = new HKY();
-//        hky.initByName("kappa", "38.82974", "frequencies", freqs);
+//        hky.initByName("kappa", new beast.base.spec.inference.parameter.RealScalarParam<>(38.82974, beast.base.spec.domain.PositiveReal.INSTANCE), "frequencies", freqs);
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 4,
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 4,
 //                "shape", "0.137064",
 //                "proportionInvariant", "0.0",
 //                "substModel", hky);
@@ -471,10 +470,10 @@ public class RapidLikelihoodTest {
 //        freqs.initByName("data", data);
 //
 //        HKY hky = new HKY();
-//        hky.initByName("kappa", "38.564672", "frequencies", freqs);
+//        hky.initByName("kappa", new beast.base.spec.inference.parameter.RealScalarParam<>(38.564672, beast.base.spec.domain.PositiveReal.INSTANCE), "frequencies", freqs);
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1,
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1,
 //                "shape", "0.137064",
 //                "proportionInvariant", "0.701211",
 //                "substModel", hky);
@@ -501,10 +500,10 @@ public class RapidLikelihoodTest {
 //        freqs.initByName("data", data);
 //
 //        HKY hky = new HKY();
-//        hky.initByName("kappa", "39.464538", "frequencies", freqs);
+//        hky.initByName("kappa", new beast.base.spec.inference.parameter.RealScalarParam<>(39.464538, beast.base.spec.domain.PositiveReal.INSTANCE), "frequencies", freqs);
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 4,
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 4,
 //                "shape", "0.587649",
 //                "proportionInvariant", "0.486548",
 //                "substModel", hky);
@@ -535,7 +534,7 @@ public class RapidLikelihoodTest {
 //        gsm.initByName("frequencies", freqs);
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1,
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1,
 //                "substModel", gsm);
 //
 //        TreeLikelihood likelihood = newTreeLikelihood();
@@ -563,7 +562,7 @@ public class RapidLikelihoodTest {
 //        gsm.initByName("rates", "1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0", "frequencies", freqs);
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1,
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1,
 //                "proportionInvariant", "0.5",
 //                "substModel", gsm);
 //        //siteModel.init("1.0", 1, null, "0.5", gsm);
@@ -593,7 +592,7 @@ public class RapidLikelihoodTest {
 //        gsm.initByName("rates", "1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0", "frequencies", freqs);
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 4,
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 4,
 //                "shape", "0.5",
 //                "substModel", gsm);
 //
@@ -622,7 +621,7 @@ public class RapidLikelihoodTest {
 //        gsm.initByName("rates", "1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0", "frequencies", freqs);
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 4,
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 4,
 //                "shape", "0.5",
 //                "proportionInvariant", "0.5",
 //                "substModel", gsm);
@@ -643,7 +642,7 @@ public class RapidLikelihoodTest {
 //        Alignment data = BEASTTestCase.getAminoAcidAlignment();
 //        Tree tree = BEASTTestCase.getAminoAcidTree(data);
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1, "substModel", substModel);
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1, "substModel", substModel);
 //
 //        TreeLikelihood likelihood = newTreeLikelihood();
 //        likelihood.initByName("data", data, "tree", tree, "siteModel", siteModel);
@@ -708,7 +707,7 @@ public class RapidLikelihoodTest {
 //        Alignment data = BEASTTestCase.getAminoAcidAlignment();
 //        Tree tree = BEASTTestCase.getAminoAcidTree(data);
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1, "substModel", substModel,
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1, "substModel", substModel,
 //                "proportionInvariant", "0.2");
 //
 //        TreeLikelihood likelihood = newTreeLikelihood();
@@ -771,7 +770,7 @@ public class RapidLikelihoodTest {
 //        Alignment data = BEASTTestCase.getAminoAcidAlignment();
 //        Tree tree = BEASTTestCase.getAminoAcidTree(data);
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1, "substModel", substModel,
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1, "substModel", substModel,
 //                "gammaCategoryCount", 4,
 //                "shape", "0.15",
 //                "proportionInvariant", "0.2");
@@ -867,7 +866,7 @@ public class RapidLikelihoodTest {
 //        SDollo.initByName("deathprob", deathprob, "frequencies", freqs);
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1, "substModel", SDollo);
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1, "substModel", SDollo);
 //
 //        TreeLikelihood likelihood = newTreeLikelihood();
 //        likelihood.initByName("data", data, "tree", tree, "siteModel", siteModel);
@@ -894,7 +893,7 @@ public class RapidLikelihoodTest {
 //        covarion.initByName("alpha", alpha, "switchRate", switchRate, "vfrequencies", frequencies, "hfrequencies", hfrequencies);
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1, "substModel", covarion);
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1, "substModel", covarion);
 //
 //        TreeLikelihood likelihood = newTreeLikelihood();
 //        likelihood.initByName("data", data, "tree", tree, "siteModel", siteModel);
@@ -931,7 +930,7 @@ public class RapidLikelihoodTest {
 //        covarion.initByName("frequencies", freqs, "rates", new RealParameter("1.0 1.0"));
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1, "substModel", covarion);
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1, "substModel", covarion);
 //
 //        TreeLikelihood likelihood = newTreeLikelihood();
 //        likelihood.initByName("data", data, "tree", tree, "siteModel", siteModel);
@@ -969,7 +968,7 @@ public class RapidLikelihoodTest {
 //        gsm.initByName("rates", "1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0", "frequencies", freqs);
 //
 //        SiteModel siteModel = new SiteModel();
-//        siteModel.initByName("mutationRate", "1.0", "gammaCategoryCount", 1, "substModel", gsm);
+//        siteModel.initByName("mutationRate", new beast.base.spec.inference.parameter.RealScalarParam<>(1.0, beast.base.spec.domain.PositiveReal.INSTANCE), "gammaCategoryCount", 1, "substModel", gsm);
 //
 //        TreeLikelihood likelihood = newTreeLikelihood();
 //        likelihood.initByName("data", data, "tree", tree, "siteModel", siteModel);

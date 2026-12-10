@@ -7,7 +7,7 @@
 
 ### Installing through BEAUti
 
-TargetedBeast is a [BEAST2](http://beast2.org) package that requires BEAST 2 v2.7.7.
+TargetedBeast is a [BEAST2](http://beast2.org) package. This branch requires BEAST 2 v2.8.0; for BEAST 2.7 use the 2.7 releases.
 If you have not already done so, you can get BEAST 2 from [here](http://beast2.org).
 
 To install TargetedBeast, it is easiest to start BEAUti (a program that is part of BEAST), and select the menu `File/Manage packages`. A package manager dialog pops up, that looks something like this:
@@ -34,13 +34,19 @@ Click OK and now TargetedBeast should be listed in the package manager (as in th
 
 ## Build from code
 
-* Get code for beast2, BeastFX and CCD repositories:
-  * git clone https://github.com/CompEvol/beast2.git
-  * git clone https://github.com/CompEvol/BeastFX.git
-  * git clone https://github.com/nicfel/TargetedBeast.git
-* Run `ant install` from the TargetedBeast directory
-  
+This branch targets BEAST 2.8 and builds with Maven. It needs JDK 25 or later and Maven 3.9 or later; BEAST itself comes
+from Maven Central.
 
+| Command | Result |
+| --- | --- |
+| `mvn test` | Compiles and runs the test suite (JUnit 5), including the operator validation suites |
+| `mvn package -DskipTests` | Builds the package zip `target/TargetedBeast.v2.2.0.zip` |
+
+To install the zip by hand, unzip it into a `TargetedBeast` directory inside the BEAST 2.8 package directory, as
+described under "Install by hand" above (with 2.X = 2.8). The package uses only libraries that BEAST 2.8 ships, so the
+zip holds one jar.
+
+The Ant `build.xml` is the BEAST 2.7 build and does not work on this branch.
 
 ## Using TargetedBeast
 
@@ -74,6 +80,28 @@ Open the XML in a text editor and search/replace `spec="OperatorSchedule"` with 
 
 
 
+With BEAST 2.8.1 or later the XML need not be edited (once the `-operatorschedule` option, CompEvol/beast3 pull request 387, is released):
+
+```
+beast -operatorschedule targetedbeast.operatorschedule.TargetedOperatorSchedule analysis.xml
+```
+
+### Operators replaced under BEAST 2.8
+
+The BEAUti 2.8 Standard template writes different tree operators from 2.7, and the schedule follows it:
+
+| BEAUti 2.8 operator | Replaced by |
+| --- | --- |
+| Narrow exchange | `WeightBasedNodeRandomizer` and `HeightBasedNodeRandomizer` |
+| Wide exchange | Two `WeightedWideOperator`s, one of them targeted |
+| Subtree slide (`BactrianSubtreeSlide` or `BactrianSubtreeScale`) | `BactrianSubtreeSlide` and `RangeSlide` |
+| Wilson-Balding | Two `TargetedWilsonBalding`s |
+| Tree scaler (`UpDownOperator` on the tree alone) | `IntervalScaleOperator` |
+| Clock up-down, alone or inside an `AdaptableOperatorSampler` | `IntervalScaleOperator` on the same parameters |
+
+The 2.7 epoch and stretch operators (`EpochFlexOperator`, `TreeStretchOperator`) are deprecated in 2.8 and no longer
+written by BEAUti.
+
 ## Operator validation
 
 Every operator/setting is verified. The suites run in CI as a pass/fail check — the badge at the top of
@@ -84,7 +112,7 @@ The figures below are regenerated **locally** (CI does not render or commit them
 committed by hand when they change:
 
 ```
-ant validate                 # runs the detailed-balance + rate-prior suites -> csv/md + rateprior logs
+mvn test                     # runs the detailed-balance + rate-prior suites -> csv/md + rateprior logs
 Rscript validation/render.R  # turns those into the PNGs embedded below
 ```
 
