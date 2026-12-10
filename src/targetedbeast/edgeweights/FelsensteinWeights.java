@@ -6,7 +6,7 @@ import beast.base.core.Input;
 import beast.base.core.Input.Validate;
 import beast.base.evolution.alignment.Alignment;
 import beast.base.evolution.branchratemodel.BranchRateModel;
-import beast.base.evolution.sitemodel.SiteModel;
+import beast.base.spec.evolution.sitemodel.SiteModel;
 import beast.base.evolution.sitemodel.SiteModelInterface;
 import beast.base.evolution.substitutionmodel.SubstitutionModel;
 import beast.base.evolution.tree.Node;
@@ -620,7 +620,7 @@ public class FelsensteinWeights extends Distribution implements EdgeWeights {
 
 	@Override
 	protected boolean requiresRecalculation() {
-		return treeInput.get().somethingIsDirty() || likelihoodInput.get().isDirtyCalculation();
+		return treeInput.get().somethingIsDirty() || likelihoodInput.get().somethingIsDirty();
 	}
 
 	@Override

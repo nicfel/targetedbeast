@@ -379,13 +379,13 @@ public class Alignment2PCA extends Runnable {
         Set<String> importerClasses = Utils.loadService(AlignmentImporter.class);        
         for (String _class: importerClasses) {
         	try {
-				AlignmentImporter importer = (AlignmentImporter) BEASTClassLoader.forName(_class).newInstance();
+				AlignmentImporter importer = (AlignmentImporter) BEASTClassLoader.forName(_class).getDeclaredConstructor().newInstance();
 				if (importer.canHandleFile(file)) {
 					List<BEASTInterface> os = importer.loadFile(file);
 					Alignment a = (Alignment) os.get(0);
 					return a;
 				}
-        	} catch (InstantiationException | IllegalAccessException | ClassNotFoundException e) {
+        	} catch (ReflectiveOperationException e) {
 				// TODO Auto-generated catch block
 				e.printStackTrace();
 			}

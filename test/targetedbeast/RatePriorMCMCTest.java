@@ -4,8 +4,8 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assertions;
 
 import beast.base.evolution.alignment.Alignment;
 import beast.base.evolution.alignment.Sequence;
@@ -396,8 +396,8 @@ public class RatePriorMCMCTest {
             int acc = underTest.get_m_nNrAccepted(), rej = underTest.get_m_nNrRejected();
             System.out.printf("[%s] MCMC usage: %d accepted / %d rejected (%d proposals)%n",
                     kind, acc, rej, acc + rej);
-            Assert.assertTrue(kind + " was never invoked by the MCMC", acc + rej > 0);
-            Assert.assertTrue(kind + " never made an accepted move (alignment not productively exercised?)", acc > 0);
+            Assertions.assertTrue(acc + rej > 0, kind + " was never invoked by the MCMC");
+            Assertions.assertTrue(acc > 0, kind + " never made an accepted move (alignment not productively exercised?)");
         }
 
         List<double[]> rows = new ArrayList<>();
@@ -456,7 +456,7 @@ public class RatePriorMCMCTest {
         }
         for (int s = 0; s < STATS.length; s++) {
             double tol = Math.max(4 * Math.sqrt(ctrl[s][1] * ctrl[s][1] + op[s][1] * op[s][1]), 0.03 * Math.abs(ctrl[s][0]));
-            Assert.assertEquals(kind + " must recover the control's " + STATS[s], ctrl[s][0], op[s][0], tol);
+            Assertions.assertEquals(ctrl[s][0], op[s][0], tol, kind + " must recover the control's " + STATS[s]);
         }
     }
 

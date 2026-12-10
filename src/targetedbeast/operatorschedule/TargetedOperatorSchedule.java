@@ -1,6 +1,7 @@
 package targetedbeast.operatorschedule;
 
 
+import java.util.ArrayList;
 import java.util.List;
 
 import beast.base.core.BEASTInterface;
@@ -9,13 +10,14 @@ import beast.base.core.Description;
 import beast.base.core.Input;
 import beast.base.core.Log;
 import beast.base.evolution.alignment.Alignment;
-import beast.base.evolution.likelihood.TreeLikelihood;
-import beast.base.evolution.operator.AdaptableOperatorSampler;
-import beast.base.evolution.operator.EpochFlexOperator;
+import beast.base.spec.evolution.likelihood.GenericTreeLikelihood;
+import beast.base.spec.evolution.operator.AdaptableOperatorSampler;
+import beast.base.spec.evolution.operator.IntervalScaleOperator;
+import beast.base.spec.evolution.operator.UpDownOperator;
+import beast.base.evolution.operator.kernel.BactrianSubtreeScale;
+import beast.base.inference.Scalable;
 import beast.base.evolution.operator.Exchange;
-import beast.base.evolution.operator.SubtreeSlide;
 import beast.base.evolution.operator.TreeOperator;
-import beast.base.evolution.operator.TreeStretchOperator;
 import beast.base.evolution.operator.WilsonBalding;
 import beast.base.evolution.operator.kernel.BactrianSubtreeSlide;
 import beast.base.evolution.tree.Tree;
@@ -26,8 +28,6 @@ import beast.base.inference.Operator;
 import beast.base.inference.OperatorSchedule;
 import beast.base.inference.State;
 import beast.base.inference.StateNode;
-import beast.base.inference.operator.UpDownOperator;
-import beast.base.inference.operator.kernel.BactrianUpDownOperator;
 import targetedbeast.edgeweights.ConsensusWeights;
 import targetedbeast.operators.HeightBasedNodeRandomizer;
 import targetedbeast.operators.BactrianIntervalScaleOperator;
@@ -159,7 +159,7 @@ TreeRootScaler + UniformOperator =>
 				Log.warning("replacing " + p.getID() + " with " + op1.getClass().getSimpleName() + " and " + op2.getClass().getSimpleName());
 			}
 			
-		} else if (p.getClass() == SubtreeSlide.class || p.getClass() == BactrianSubtreeSlide.class) {
+		} else if (p.getClass() == BactrianSubtreeSlide.class || p.getClass() == BactrianSubtreeScale.class) {
 			// SubTreeSlide => RangeSlide
 			RangeSlide op1 = new RangeSlide();
 			op1.initByName(
@@ -194,8 +194,8 @@ TreeRootScaler + UniformOperator =>
 
 			Log.warning("replacing " + p.getID() + " with " + op1.getClass().getSimpleName() + " and " + op2.getClass().getSimpleName() + "using edge lengths");
 
-		} else if (p.getClass() == EpochFlexOperator.class || p.getClass() == TreeStretchOperator.class) {
-			// EpochFlexOperator + TreeStretchOperator => IntervalScaleOperator
+		} else if (p.getClass() == IntervalScaleOperator.class) {
+			// the interval scale operator of BEAST (which replaced EpochFlexOperator and TreeStretchOperator) => BactrianIntervalScaleOperator
 			if (!intervalScaleOperatorAdded) {
 				BactrianIntervalScaleOperator op = new BactrianIntervalScaleOperator();
 				op.initByName(
@@ -210,16 +210,17 @@ TreeRootScaler + UniformOperator =>
 			} else {
 				Log.warning("removing " + p.getID() + " (replaced by IntervalScaleOperator)");
 			}
-		} else if (p.getClass() == UpDownOperator.class || p.getClass() == BactrianUpDownOperator.class) {
+		} else if (p.getClass() == UpDownOperator.class) {
 			// check if there is a tree in the UpDownOperator
 			if (((List)p.getInput("down").get()).contains(getTree()) || 
 					((List)p.getInput("up").get()).contains(getTree())) {
 				BactrianIntervalScaleOperator op1 = new BactrianIntervalScaleOperator();
 				
-				List<StateNode> up = ((List<StateNode>)p.getInput("up").get());
+				// copies, so that the operator being replaced keeps its own state nodes
+				List<Scalable> up = new ArrayList<>((List<Scalable>)p.getInput("up").get());
 				boolean treeGoesUp = up.contains(getTree()); 
 				up.remove(getTree());
-				List<StateNode> down = ((List<StateNode>)p.getInput("down").get());
+				List<Scalable> down = new ArrayList<>((List<Scalable>)p.getInput("down").get());
 				down.remove(getTree());
 				op1.initByName(
 						op1.edgeWeightsInput.getName(), getConsensusWeights(),
@@ -240,16 +241,16 @@ TreeRootScaler + UniformOperator =>
 			BactrianIntervalScaleOperator op1 = null;
 			Operator udop = null;
 			for (Operator op2 : op.operatorsInput.get()) {
-				if (op2 instanceof UpDownOperator || op2 instanceof BactrianUpDownOperator) {
+				if (op2 instanceof UpDownOperator) {
 					udop = op2;
-					if (((List<StateNode>)udop.getInput("down").get()).contains(getTree()) || 
-							((List<StateNode>)udop.getInput("up").get()).contains(getTree())) {
+					if (((List<Scalable>)udop.getInput("down").get()).contains(getTree()) || 
+							((List<Scalable>)udop.getInput("up").get()).contains(getTree())) {
 						// found one!
 						op1 = new BactrianIntervalScaleOperator();
-						List<StateNode> up = ((List<StateNode>)udop.getInput("up").get());
+						List<Scalable> up = new ArrayList<>((List<Scalable>)udop.getInput("up").get());
 						boolean treeGoesUp = up.contains(getTree()); 
 						up.remove(getTree());
-						List<StateNode> down = ((List<StateNode>)udop.getInput("down").get());
+						List<Scalable> down = new ArrayList<>((List<Scalable>)udop.getInput("down").get());
 						down.remove(getTree());
 						op1.initByName(
 								op1.edgeWeightsInput.getName(), getConsensusWeights(),
@@ -298,7 +299,7 @@ TreeRootScaler + UniformOperator =>
 							tree = (Tree) sn;
 							// find alignment
 							for (BEASTInterface o2 : tree.getOutputs()) {
-								if (o2 instanceof TreeLikelihood tl) {
+								if (o2 instanceof GenericTreeLikelihood tl) {
 									data = tl.dataInput.get();
 								}
 							}

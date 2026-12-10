@@ -11,7 +11,8 @@ import beast.base.evolution.operator.TreeOperator;
 import beast.base.evolution.tree.Node;
 import beast.base.evolution.tree.Tree;
 import beast.base.inference.util.InputUtil;
-import beast.base.inference.parameter.RealParameter;
+import beast.base.spec.inference.parameter.RealVectorParam;
+import beast.base.spec.domain.PositiveReal;
 import beast.base.util.Randomizer;
 import targetedbeast.edgeweights.ConsensusWeights;
 import targetedbeast.edgeweights.EdgeWeights;
@@ -25,11 +26,11 @@ public class WeightBasedNodeRandomizer extends TreeOperator {
     final public Input<Boolean> optimiseInput = new Input<>("optimise",
 			"flag to indicate that the scale factor is automatically changed in order to achieve a good acceptance rate (default true)",
 			true);
-    public Input<RealParameter> ratesInput = new Input<>("rates",
+    public Input<RealVectorParam<? extends PositiveReal>> ratesInput = new Input<>("rates",
 			"if provided, branch rates are co-scaled to keep genetic distance (rate x time) constant across the swap (ORC constant-distance NNI)");
 
     EdgeWeights edgeWeights;
-    RealParameter branchRates;
+    RealVectorParam<? extends PositiveReal> branchRates;
     double limit;
     double percentage;
     double lower;
@@ -51,6 +52,15 @@ public class WeightBasedNodeRandomizer extends TreeOperator {
 	 */
 	@Override
 	public double proposal() {
+		try {
+			return propose();
+		} catch (IllegalArgumentException e) {
+			// a parameter was moved outside its domain
+			return Double.NEGATIVE_INFINITY;
+		}
+	}
+
+	private double propose() {
 		final Tree tree = treeInput.get();
 //		System.out.println(tree + ";");
 
@@ -125,8 +135,8 @@ public class WeightBasedNodeRandomizer extends TreeOperator {
 				if (tNewSib <= 0 || tNewUnc <= 0) {
 					return Double.NEGATIVE_INFINITY;
 				}
-				branchRates.setValue(sibling.getNr(), branchRates.getValue(sibling.getNr()) * tOldSib / tNewSib);
-				branchRates.setValue(uncle.getNr(),   branchRates.getValue(uncle.getNr())   * tOldUnc / tNewUnc);
+				branchRates.set(sibling.getNr(), branchRates.get(sibling.getNr()) * tOldSib / tNewSib);
+				branchRates.set(uncle.getNr(),   branchRates.get(uncle.getNr())   * tOldUnc / tNewUnc);
 				logHastingsRatio += Math.log(tOldSib / tNewSib) + Math.log(tOldUnc / tNewUnc);
 			}
 			// calculate reverse contribution

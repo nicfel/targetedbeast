@@ -4,10 +4,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import org.junit.Assert;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.BeforeEach;
 
 import beast.base.evolution.speciation.YuleModel;
 import beast.base.evolution.tree.Tree;
@@ -55,7 +55,12 @@ public class CoScalerDetailedBalanceTest {
         public String op();
     }
 
-    @Rule public TestName testName = new TestName();
+    private String testMethodName;
+
+    @BeforeEach
+    public void rememberTestName(TestInfo info) {
+        testMethodName = info.getTestMethod().map(java.lang.reflect.Method::getName).orElse(info.getDisplayName());
+    }
 
     // Append one Markdown row per test to the shared validation table (same file as DetailedBalanceTest;
     // header written only when the file is empty/absent). Path: -DdetBalReport=<path>.
@@ -492,7 +497,7 @@ public class CoScalerDetailedBalanceTest {
                         if (Math.max(fwd, bwd) > 0)
                             System.out.println(String.format("%-8s:  %8.4f <-> %8.4f    (tol=%8.4f     diff=%8.4f)", keyForward, fwd, bwd, tolerance, diff));
                     }
-                    writePairRow("Co-scale", testName.getMethodName(), mapperName, keyForward, fwd, bwd, tolerance, nFwd, nBwd, compared);
+                    writePairRow("Co-scale", testMethodName, mapperName, keyForward, fwd, bwd, tolerance, nFwd, nBwd, compared);
                 }
             }
         }
@@ -501,9 +506,9 @@ public class CoScalerDetailedBalanceTest {
         // bucket (e.g. a scaler never changing topology) is expected and shows as "vacuous" in the matrix;
         // only fail if the operator crossed no bucket boundary at all.
         boolean vacuous = totalPairs == 0;
-        writeReportRow("Co-scale", testName.getMethodName(), worstLabel, worstDiff, worstTol, totalPairs, pass && !vacuous);
-        Assert.assertFalse("Vacuous detailed-balance test (no comparable cross-bucket transitions at all): " + testName.getMethodName(), vacuous);
-        Assert.assertTrue("Detailed balance FAILED: worst " + worstLabel + " |Δflow|=" + worstDiff + " > tol=" + worstTol, pass);
+        writeReportRow("Co-scale", testMethodName, worstLabel, worstDiff, worstTol, totalPairs, pass && !vacuous);
+        Assertions.assertFalse(vacuous, "Vacuous detailed-balance test (no comparable cross-bucket transitions at all): " + testMethodName);
+        Assertions.assertTrue(pass, "Detailed balance FAILED: worst " + worstLabel + " |Δflow|=" + worstDiff + " > tol=" + worstTol);
     }
 
     /**

@@ -12,7 +12,8 @@ import beast.base.evolution.tree.Node;
 import beast.base.evolution.tree.Tree;
 import beast.base.inference.util.InputUtil;
 import beast.base.util.Randomizer;
-import beast.base.inference.parameter.RealParameter;
+import beast.base.spec.inference.parameter.RealVectorParam;
+import beast.base.spec.domain.PositiveReal;
 import targetedbeast.edgeweights.EdgeWeights;
 
 /**
@@ -34,7 +35,7 @@ public class TargetedWilsonBaldingRates extends TreeOperator {
 
     public Input<Boolean> useEdgeLengthInput = new Input<>("useEdgeLength", "if true, it uses the relative edge lengths for operations", false);
 
-    public Input<RealParameter> branchRatesInput = new Input<>("rates", "branch rates parameter to be co-scaled with the move", Input.Validate.REQUIRED);
+    public Input<RealVectorParam<? extends PositiveReal>> branchRatesInput = new Input<>("rates", "branch rates parameter to be co-scaled with the move", Input.Validate.REQUIRED);
 
     public Input<Boolean> sqrtWeightsInput = new Input<>("sqrtWeights",
             "if true, pick the node to move with probability proportional to sqrt(edge weight) instead of the raw edge weight, so selection is not dominated by the few highest-distance edges (default false)",
@@ -45,7 +46,7 @@ public class TargetedWilsonBaldingRates extends TreeOperator {
 
     EdgeWeights edgeWeights;
 
-    RealParameter branchRates;
+    RealVectorParam<? extends PositiveReal> branchRates;
 
     boolean sqrtWeights;
 
@@ -67,8 +68,17 @@ public class TargetedWilsonBaldingRates extends TreeOperator {
     }
 
     
-    @Override
-    public double proposal() {
+	@Override
+	public double proposal() {
+		try {
+			return propose();
+		} catch (IllegalArgumentException e) {
+			// a parameter was moved outside its domain
+			return Double.NEGATIVE_INFINITY;
+		}
+	}
+
+	private double propose() {
 		cacheDirtied = false;
 		final double logHastingsRatio = useEdgeLengthInput.get()
 				? LengthWeightedTreeProposal()
@@ -265,7 +275,7 @@ public class TargetedWilsonBaldingRates extends TreeOperator {
 		// co-scale the moved stem's rate so rate*length is preserved on edge i
 		double newILength = i.getLength();
 		int iNr = i.getNr();
-		branchRates.setValue(iNr, branchRates.getValue(iNr) * oldILength / newILength);
+		branchRates.set(iNr, branchRates.get(iNr) * oldILength / newILength);
 		logHastingsRatio += Math.log(oldILength / newILength);
     	
                 // reverse target-selection probability: pick CiP as the regraft target in the post-move state,
@@ -438,7 +448,7 @@ public class TargetedWilsonBaldingRates extends TreeOperator {
 		// co-scale the moved stem's rate so rate*length is preserved on edge i
 		double newILength = i.getLength();
 		int iNr = i.getNr();
-		branchRates.setValue(iNr, branchRates.getValue(iNr) * oldILength / newILength);
+		branchRates.set(iNr, branchRates.get(iNr) * oldILength / newILength);
 		logHastingsRatio += Math.log(oldILength / newILength);
     	
         

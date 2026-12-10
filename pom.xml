@@ -37,6 +37,22 @@
             <version>${beast.version}</version>
         </dependency>
         <dependency>
+            <groupId>io.github.compevol</groupId>
+            <artifactId>beast-fx</artifactId>
+            <version>${beast.version}</version>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>colt</groupId>
+            <artifactId>colt</artifactId>
+            <version>1.2.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-math3</artifactId>
+            <version>3.6.1</version>
+        </dependency>
+        <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <version>5.8.2</version>
@@ -56,13 +72,9 @@
                 <configuration>
                     <release>25</release>
                     <encoding>UTF-8</encoding>
-                    <!-- Alignment2PCA and CladeAnnotator need the BEAST GUI module (beast-fx), and Alignment2PCA also colt and
-                         commons-math3; PCAWeights depends on Alignment2PCA. Left out of the core build for now. -->
-                    <excludes>
-                        <exclude>**/Alignment2PCA.java</exclude>
-                        <exclude>**/CladeAnnotator.java</exclude>
-                        <exclude>**/PCAWeights.java</exclude>
-                    </excludes>
+                    <showDeprecation>true</showDeprecation>
+                    <showWarnings>true</showWarnings>
+                    <compilerArgs><arg>-Xlint:deprecation</arg><arg>-Xmaxwarns</arg><arg>2000</arg></compilerArgs>
                 </configuration>
             </plugin>
 

@@ -456,7 +456,7 @@ public class PCAWeights extends Distribution implements EdgeWeights, Loggable {
 	protected boolean requiresRecalculation() {
 		hasDirt = Tree.IS_CLEAN;
 
-		if (dataInput.get().isDirtyCalculation()) {
+		if (dataInput.get().somethingIsDirty()) {
 			hasDirt = Tree.IS_FILTHY;
 			return true;
 		}

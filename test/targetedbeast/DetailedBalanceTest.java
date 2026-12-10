@@ -16,12 +16,11 @@ import targetedbeast.operators.WeightedWideOperator;
 //import targetedbeast.operators.TargetedWilsonBaldingFixedHeight;
 import targetedbeast.util.Counter;
 import targetedbeast.util.DefaultHashMap;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.TestInfo;
 import beast.base.evolution.alignment.Alignment;
 import beast.base.evolution.alignment.Sequence;
 import beast.base.evolution.alignment.Taxon;
@@ -55,7 +54,12 @@ public class DetailedBalanceTest {
 
     public static Map<String, TreeGroupMapper> treeGroupers;
 
-    @Rule public TestName testName = new TestName();
+    private String testMethodName;
+
+    @BeforeEach
+    public void rememberTestName(TestInfo info) {
+        testMethodName = info.getTestMethod().map(java.lang.reflect.Method::getName).orElse(info.getDisplayName());
+    }
 
     // Append one Markdown row per detailed-balance test to a shared validation table. Both this class
     // and CoScalerDetailedBalanceTest write the same file; the header is written only when the file is
@@ -104,7 +108,7 @@ public class DetailedBalanceTest {
         }
     }
 
-    @BeforeClass
+    @BeforeAll
     public static void setUpClass() {
         alignment = createDummyAlignment();
 
@@ -127,7 +131,7 @@ public class DetailedBalanceTest {
     }
 
     // reset before every test so a WBNR test's alignment override can't leak into other tests
-    @Before
+    @BeforeEach
     public void resetAlignment() {
         alignment = createDummyAlignment();
     }
@@ -489,16 +493,16 @@ public class DetailedBalanceTest {
                         if (Math.max(fwd, bwd) > 0)
                             System.out.println(String.format("%-8s:  %8.4f <-> %8.4f    (tol=%8.4f     diff=%8.4f)", keyForward, fwd, bwd, tolerance, diff));
                     }
-                    writePairRow("Tree", testName.getMethodName(), mapperName, keyForward, fwd, bwd, tolerance, nFwd, nBwd, compared);
+                    writePairRow("Tree", testMethodName, mapperName, keyForward, fwd, bwd, tolerance, nFwd, nBwd, compared);
                 }
             }
         }
 
         // Record the row first (so failures still appear in the table), then assert.
         boolean vacuous = totalPairs == 0;
-        writeReportRow("Tree", testName.getMethodName(), worstLabel, worstDiff, worstTol, totalPairs, pass && !vacuous);
-        Assert.assertFalse("Vacuous detailed-balance test (no comparable cross-bucket transitions): " + testName.getMethodName(), vacuous);
-        Assert.assertTrue("Detailed balance FAILED: worst " + worstLabel + " |Δflow|=" + worstDiff + " > tol=" + worstTol, pass);
+        writeReportRow("Tree", testMethodName, worstLabel, worstDiff, worstTol, totalPairs, pass && !vacuous);
+        Assertions.assertFalse(vacuous, "Vacuous detailed-balance test (no comparable cross-bucket transitions): " + testMethodName);
+        Assertions.assertTrue(pass, "Detailed balance FAILED: worst " + worstLabel + " |Δflow|=" + worstDiff + " > tol=" + worstTol);
     }
 
     double estimateFlowVariance(int stateCounts, int proposalCounts, double totalFlow) {

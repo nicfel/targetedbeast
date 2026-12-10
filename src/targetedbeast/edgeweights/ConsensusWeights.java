@@ -410,7 +410,7 @@ public class ConsensusWeights extends Distribution implements EdgeWeights, Logga
 	protected boolean requiresRecalculation() {
 		hasDirt = Tree.IS_CLEAN;
 
-		if (dataInput.get().isDirtyCalculation()) {
+		if (dataInput.get().somethingIsDirty()) {
 			hasDirt = Tree.IS_FILTHY;
 			return true;
 		}

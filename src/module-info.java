@@ -1,11 +1,17 @@
 open module targetedbeast {
     requires beast.pkgmgmt;
     requires beast.base;
+    requires static beast.fx;
+    requires static java.desktop;
+    requires colt;
+    requires commons.math3;
 
     exports targetedbeast.alignment;
     exports targetedbeast.altoperators;
     exports targetedbeast.coalescent;
     exports targetedbeast.edgeweights;
+    exports targetedbeast.util;
+    exports targetedbeast.annotator;
     exports targetedbeast.init;
     exports targetedbeast.likelihood;
     exports targetedbeast.logger;
@@ -14,6 +20,7 @@ open module targetedbeast {
 
     provides beast.base.core.BEASTInterface with
         targetedbeast.edgeweights.ConsensusWeights,
+        targetedbeast.edgeweights.PCAWeights,
         targetedbeast.edgeweights.FelsensteinWeights,
         targetedbeast.edgeweights.CombinedEdgeWeights,
         targetedbeast.init.ensureNoZeroEdgeLength,
